@@ -1,0 +1,224 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety-net default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredFiat', 'activeEnvironmentId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'preferredFiat', 'activeEnvironmentId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.preferredFiat is string && data.preferredFiat.size() >= 3 && data.preferredFiat.size() <= 8 &&
+        data.activeEnvironmentId is string && data.activeEnvironmentId.size() >= 1 && data.activeEnvironmentId.size() <= 64 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRelayEndpoint(data, userId) {
+      return data.keys().hasAll(['userId', 'name', 'chainName', 'ticker', 'protocolType', 'endpointUrl', 'probeMethod', 'lastStatus', 'latencyMs', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'name', 'chainName', 'ticker', 'protocolType', 'endpointUrl', 'probeMethod', 'lastStatus', 'latencyMs', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.chainName is string && data.chainName.size() >= 1 && data.chainName.size() <= 64 &&
+        data.ticker is string && data.ticker.size() >= 1 && data.ticker.size() <= 16 &&
+        data.protocolType in ['JSON_RPC', 'REST_GET', 'REST_POST', 'WEBHOOK'] &&
+        data.endpointUrl is string && data.endpointUrl.size() >= 4 && data.endpointUrl.size() <= 500 &&
+        data.probeMethod is string && data.probeMethod.size() >= 1 && data.probeMethod.size() <= 120 &&
+        data.lastStatus is string && data.lastStatus.size() >= 1 && data.lastStatus.size() <= 80 &&
+        data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 600000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWatchAddress(data, userId) {
+      return data.keys().hasAll(['userId', 'label', 'chainName', 'ticker', 'address', 'formatClassification', 'confirmedSatoshis', 'txCount', 'notes', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'label', 'chainName', 'ticker', 'address', 'formatClassification', 'confirmedSatoshis', 'txCount', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 100 &&
+        data.chainName is string && data.chainName.size() >= 1 && data.chainName.size() <= 64 &&
+        data.ticker is string && data.ticker.size() >= 1 && data.ticker.size() <= 16 &&
+        data.address is string && data.address.size() >= 6 && data.address.size() <= 200 &&
+        data.formatClassification is string && data.formatClassification.size() >= 1 && data.formatClassification.size() <= 80 &&
+        data.confirmedSatoshis is int && data.confirmedSatoshis >= 0 &&
+        data.txCount is int && data.txCount >= 0 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAlgoFlow(data, userId) {
+      return data.keys().hasAll(['userId', 'name', 'description', 'category', 'stepsCsv', 'mathFormula', 'triggerMode', 'enabled', 'lastRunStatus', 'executionCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'name', 'description', 'category', 'stepsCsv', 'mathFormula', 'triggerMode', 'enabled', 'lastRunStatus', 'executionCount', 'createdAt', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() <= 600 &&
+        data.category in ['ORACLE', 'WATCHLIST', 'RELAY', 'HYBRID'] &&
+        data.stepsCsv is string && data.stepsCsv.size() >= 1 && data.stepsCsv.size() <= 400 &&
+        data.mathFormula is string && data.mathFormula.size() <= 300 &&
+        data.triggerMode in ['MANUAL', 'AUTO_60S', 'AUTO_300S'] &&
+        data.enabled is bool &&
+        data.lastRunStatus is string && data.lastRunStatus.size() >= 1 && data.lastRunStatus.size() <= 80 &&
+        data.executionCount is int && data.executionCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDispatchLog(data, userId) {
+      return data.keys().hasAll(['userId', 'boxType', 'subject', 'recipientEmail', 'targetWebhookUrl', 'status', 'httpStatusCode', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'boxType', 'subject', 'recipientEmail', 'targetWebhookUrl', 'status', 'httpStatusCode', 'createdAt']) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.boxType in ['OUTBOX', 'INBOX'] &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+        data.recipientEmail is string && data.recipientEmail.size() <= 200 &&
+        data.targetWebhookUrl is string && data.targetWebhookUrl.size() <= 500 &&
+        data.status in ['DRAFT', 'SENT_EMAIL', 'DELIVERED_WEBHOOK', 'WEBHOOK_RESPONSE', 'ALGOFLOW_LOG', 'FAILED'] &&
+        data.httpStatusCode is int && data.httpStatusCode >= 0 && data.httpStatusCode <= 599 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAiInsight(data, userId) {
+      return data.keys().hasAll(['userId', 'topic', 'promptSummary', 'modelName', 'responseMarkdown', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'topic', 'promptSummary', 'modelName', 'responseMarkdown', 'createdAt']) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120 &&
+        data.promptSummary is string && data.promptSummary.size() >= 1 && data.promptSummary.size() <= 400 &&
+        data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 64 &&
+        data.responseMarkdown is string && data.responseMarkdown.size() >= 1 && data.responseMarkdown.size() <= 12000 &&
+        data.createdAt is timestamp;
+    }
+
+    // Operator Profile (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt <= request.time &&
+        incoming().updatedAt <= request.time;
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'preferredFiat', 'activeEnvironmentId', 'updatedAt']);
+      allow delete: if false;
+
+      // Synced Relay / RPC / Magic / Bank Endpoints
+      match /relayEndpoints/{relayId} {
+        allow get: if isValidId(userId) && isValidId(relayId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(relayId) && isOwner(userId) &&
+          isValidRelayEndpoint(incoming(), userId) &&
+          incoming().createdAt <= request.time &&
+          incoming().updatedAt <= request.time;
+        allow update: if isValidId(userId) && isValidId(relayId) && isOwner(userId) &&
+          isValidRelayEndpoint(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt <= request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'chainName', 'ticker', 'protocolType', 'endpointUrl', 'probeMethod', 'lastStatus', 'latencyMs', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(relayId) && isOwner(userId);
+      }
+
+      // Synced Watch-Only Public Addresses
+      match /watchAddresses/{addressId} {
+        allow get: if isValidId(userId) && isValidId(addressId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(addressId) && isOwner(userId) &&
+          isValidWatchAddress(incoming(), userId) &&
+          incoming().createdAt <= request.time &&
+          incoming().updatedAt <= request.time;
+        allow update: if isValidId(userId) && isValidId(addressId) && isOwner(userId) &&
+          isValidWatchAddress(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt <= request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'chainName', 'ticker', 'address', 'formatClassification', 'confirmedSatoshis', 'txCount', 'notes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(addressId) && isOwner(userId);
+      }
+
+      // Synced AlgoFlows Pipelines
+      match /algoFlows/{flowId} {
+        allow get: if isValidId(userId) && isValidId(flowId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(flowId) && isOwner(userId) &&
+          isValidAlgoFlow(incoming(), userId) &&
+          incoming().createdAt <= request.time &&
+          incoming().updatedAt <= request.time;
+        allow update: if isValidId(userId) && isValidId(flowId) && isOwner(userId) &&
+          isValidAlgoFlow(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt <= request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'category', 'stepsCsv', 'mathFormula', 'triggerMode', 'enabled', 'lastRunStatus', 'executionCount', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(flowId) && isOwner(userId);
+      }
+
+      // Immutable Dispatch Audit Logs
+      match /dispatchLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(logId) && isOwner(userId) &&
+          isValidDispatchLog(incoming(), userId) &&
+          incoming().createdAt <= request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      // Immutable Gemini AI Logic Analysis Insights
+      match /aiInsights/{insightId} {
+        allow get: if isValidId(userId) && isValidId(insightId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(insightId) && isOwner(userId) &&
+          isValidAiInsight(incoming(), userId) &&
+          incoming().createdAt <= request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(insightId) && isOwner(userId);
+      }
+    }
+  }
+}

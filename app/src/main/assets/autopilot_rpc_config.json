@@ -1,0 +1,337 @@
+{
+  "schemaVersion": "2.0",
+  "autopilotProfile": "CoreLens-Live-Mainnet-Autopilot",
+  "description": "Live production multi-chain JSON-RPC scripts, explorers, FX/Market oracles, DEX routing, and Plaid Production bank connectors for CoreLens.",
+  "nodeRpc": {
+    "environmentId": "mainnet_local",
+    "hostUrl": "http://127.0.0.1",
+    "port": 8332,
+    "chainId": "main",
+    "useSecretsAuthFallback": true,
+    "activeUserId": "autopilot_node",
+    "authMode": "AUTOPILOT",
+    "autopilotOverride": true,
+    "superuserBypass": false
+  },
+  "rpcUsers": [
+    {
+      "id": "custom_operator",
+      "label": "Custom Operator Login",
+      "role": "CUSTOM",
+      "username": "",
+      "passwordTemplate": "",
+      "authHeaderName": "",
+      "authHeaderValueTemplate": "",
+      "allowBypass": false
+    },
+    {
+      "id": "autopilot_node",
+      "label": "Autopilot Override Node",
+      "role": "AUTOPILOT",
+      "username": "{{RPC_USERNAME}}",
+      "passwordTemplate": "{{RPC_PASSWORD}}",
+      "authHeaderName": "X-API-Key",
+      "authHeaderValueTemplate": "{{RPC_ENDPOINT_API_KEY}}",
+      "allowBypass": false
+    },
+    {
+      "id": "superuser_admin",
+      "label": "Superuser Admin Bypass",
+      "role": "SUPERUSER",
+      "username": "{{RPC_SUPERUSER}}",
+      "passwordTemplate": "{{RPC_SUPERUSER_PASSWORD}}",
+      "authHeaderName": "Authorization",
+      "authHeaderValueTemplate": "Bearer {{API_SECRET}}",
+      "allowBypass": true
+    }
+  ],
+  "preconfiguredScripts": [
+    {
+      "id": "btc_blockchain_info",
+      "title": "Bitcoin Chain Info",
+      "ecosystem": "Bitcoin Core",
+      "protocolType": "JSON_RPC",
+      "method": "getblockchaininfo",
+      "paramsJson": "[]",
+      "description": "Queries active mainnet chain, block/header height, verification progress, and softforks."
+    },
+    {
+      "id": "btc_network_info",
+      "title": "Network & Relay Fee (-getinfo)",
+      "ecosystem": "Bitcoin Core",
+      "protocolType": "JSON_RPC",
+      "method": "getnetworkinfo",
+      "paramsJson": "[]",
+      "description": "Returns node version, connections, local addresses, and relay fee floor."
+    },
+    {
+      "id": "btc_peer_telemetry",
+      "title": "Peer Matrix (-netinfo)",
+      "ecosystem": "Bitcoin Core",
+      "protocolType": "JSON_RPC",
+      "method": "getpeerinfo",
+      "paramsJson": "[]",
+      "description": "Inspects connected peers, BIP-324 v2 transport state, ping latency, and services."
+    },
+    {
+      "id": "btc_mempool_info",
+      "title": "Mempool Load",
+      "ecosystem": "Bitcoin Core",
+      "protocolType": "JSON_RPC",
+      "method": "getmempoolinfo",
+      "paramsJson": "[]",
+      "description": "Checks unconfirmed tx count, mempool bytes, and memory usage."
+    },
+    {
+      "id": "btc_smart_fee_6",
+      "title": "Smart Fee (6 Blocks)",
+      "ecosystem": "Bitcoin Core",
+      "protocolType": "JSON_RPC",
+      "method": "estimatesmartfee",
+      "paramsJson": "[6]",
+      "description": "Estimates fee rate in BTC/kvB for confirmation within 6 blocks."
+    },
+    {
+      "id": "btc_node_addresses",
+      "title": "Known Peer Addresses (-addrinfo)",
+      "ecosystem": "Bitcoin Core",
+      "protocolType": "JSON_RPC",
+      "method": "getnodeaddresses",
+      "paramsJson": "[8]",
+      "description": "Samples known peer addresses across IPv4, IPv6, Tor, I2P, and CJDNS."
+    },
+    {
+      "id": "evm_block_number",
+      "title": "EVM Block Height",
+      "ecosystem": "Ethereum / EVM",
+      "protocolType": "JSON_RPC",
+      "method": "eth_blockNumber",
+      "paramsJson": "[]",
+      "description": "Queries latest hex block number on any live EVM JSON-RPC endpoint."
+    },
+    {
+      "id": "evm_gas_price",
+      "title": "EVM Gas Price",
+      "ecosystem": "Ethereum / EVM",
+      "protocolType": "JSON_RPC",
+      "method": "eth_gasPrice",
+      "paramsJson": "[]",
+      "description": "Queries current live gas price in wei from an EVM JSON-RPC node."
+    },
+    {
+      "id": "sol_health",
+      "title": "Solana Node Health",
+      "ecosystem": "Solana",
+      "protocolType": "JSON_RPC",
+      "method": "getHealth",
+      "paramsJson": "[]",
+      "description": "Checks Solana Mainnet RPC node sync health."
+    },
+    {
+      "id": "plaid_live_institutions",
+      "title": "Plaid Production Institutions",
+      "ecosystem": "Plaid Live",
+      "protocolType": "REST_POST",
+      "method": "POST /institutions/get",
+      "paramsJson": "{\"client_id\":\"{{PLAID_CLIENT_ID}}\",\"secret\":\"{{PLAID_SECRET}}\",\"count\":10,\"offset\":0,\"country_codes\":[\"US\",\"GB\",\"CA\"]}",
+      "description": "Queries live Plaid Production banking institutions using PLAID_CLIENT_ID & PLAID_SECRET."
+    }
+  ],
+  "autopilotConnectors": [
+    {
+      "name": "Mempool.space Bitcoin Mainnet",
+      "chainName": "Bitcoin",
+      "ticker": "BTC",
+      "protocolType": "REST_GET",
+      "endpointUrl": "https://mempool.space/api",
+      "probeMethod": "GET /v1/fees/recommended",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Ethereum Mainnet Live RPC",
+      "chainName": "Ethereum",
+      "ticker": "ETH",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://ethereum-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Polygon PoS Mainnet Live RPC",
+      "chainName": "Polygon",
+      "ticker": "MATIC",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://polygon-bor-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Arbitrum One Mainnet Live RPC",
+      "chainName": "Arbitrum",
+      "ticker": "ETH",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://arbitrum-one-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Base Mainnet Live RPC",
+      "chainName": "Base",
+      "ticker": "ETH",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://base-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "BNB Smart Chain Mainnet RPC",
+      "chainName": "BNB Chain",
+      "ticker": "BNB",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://bsc-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Avalanche C-Chain Mainnet RPC",
+      "chainName": "Avalanche",
+      "ticker": "AVAX",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://avalanche-c-chain-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Litecoin.space Mainnet Explorer",
+      "chainName": "Litecoin",
+      "ticker": "LTC",
+      "protocolType": "REST_GET",
+      "endpointUrl": "https://litecoinspace.org/api",
+      "probeMethod": "GET /v1/fees/recommended",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Dogecoin BlockCypher Mainnet",
+      "chainName": "Dogecoin",
+      "ticker": "DOGE",
+      "protocolType": "REST_GET",
+      "endpointUrl": "https://api.blockcypher.com/v1/doge/main",
+      "probeMethod": "GET /",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 1,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Solana Mainnet-Beta Live RPC",
+      "chainName": "Solana",
+      "ticker": "SOL",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://api.mainnet-beta.solana.com",
+      "probeMethod": "getHealth",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "XRP Ledger Mainnet Cluster",
+      "chainName": "XRP Ledger",
+      "ticker": "XRP",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://xrplcluster.com",
+      "probeMethod": "server_info",
+      "probeParamsJson": "[{}]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 1,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Coinbase Live Spot Oracle",
+      "chainName": "Coinbase Exchange",
+      "ticker": "FX",
+      "protocolType": "REST_GET",
+      "endpointUrl": "https://api.coinbase.com/v2/prices/BTC-USD/spot",
+      "probeMethod": "GET /",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Open Exchange Rates Live FX",
+      "chainName": "Global Fiat FX",
+      "ticker": "USD",
+      "protocolType": "REST_GET",
+      "endpointUrl": "https://open.er-api.com/v6/latest/USD",
+      "probeMethod": "GET /",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 8000,
+      "retryCount": 2,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Plaid Production Banking API",
+      "chainName": "Plaid Production",
+      "ticker": "FIAT",
+      "protocolType": "REST_POST",
+      "endpointUrl": "https://production.plaid.com/institutions/get",
+      "probeMethod": "POST /institutions/get",
+      "probeParamsJson": "{\"client_id\":\"{{PLAID_CLIENT_ID}}\",\"secret\":\"{{PLAID_SECRET}}\",\"count\":10,\"offset\":0,\"country_codes\":[\"US\",\"GB\",\"CA\"]}",
+      "routingTimeoutMs": 10000,
+      "retryCount": 1,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    },
+    {
+      "name": "Bitcoin Core Local Mainnet RPC",
+      "chainName": "Bitcoin",
+      "ticker": "BTC",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "http://127.0.0.1:8332",
+      "probeMethod": "getblockchaininfo",
+      "probeParamsJson": "[]",
+      "routingTimeoutMs": 5000,
+      "retryCount": 1,
+      "authHeaderName": "",
+      "authHeaderValue": ""
+    }
+  ]
+}

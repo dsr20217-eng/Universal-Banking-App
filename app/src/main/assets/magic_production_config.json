@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "2.0",
+  "environment": "PRODUCTION_LIVE",
+  "profileName": "CoreLens-Magic-Production-Full",
+  "strictProductionOnly": true,
+  "magicSdk": {
+    "adminBaseUrl": "https://api.magic.link/v1/admin",
+    "authUserEndpoint": "https://api.magic.link/v1/admin/auth/user/get",
+    "clientConfigEndpoint": "https://api.magic.link/v1/admin/client/get",
+    "publishableKeyTemplate": "{{MAGIC_PUBLISHABLE_KEY}}",
+    "secretKeyTemplate": "{{MAGIC_SECRET_KEY}}",
+    "fallbackApiKeyTemplate": "{{MAGIC_API_KEY}}"
+  },
+  "paymentsAndCurrency": {
+    "plaidProductionBaseUrl": "https://production.plaid.com",
+    "coinbaseSpotBaseUrl": "https://api.coinbase.com/v2",
+    "openFxBaseUrl": "https://open.er-api.com/v6/latest",
+    "coinGeckoBaseUrl": "https://api.coingecko.com/api/v3",
+    "paraSwapDexBaseUrl": "https://apiv5.paraswap.io",
+    "zeroXSwapBaseUrl": "https://api.0x.org",
+    "supportedFiatCurrencies": [
+      "USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "SGD",
+      "INR", "BRL", "MXN", "KRW", "HKD", "SEK", "NOK", "NZD",
+      "PLN", "ZAR", "AED", "SAR", "TRY", "CNY", "TWD", "THB"
+    ],
+    "supportedClearingRails": [
+      "US_ABA_ACH", "FEDWIRE", "ISO_13616_IBAN_SEPA", "SWIFT_BIC",
+      "UK_SORT_CODE_FPS", "ISO_7812_CARD_LUHN", "PLAID_PRODUCTION_TRANSFER",
+      "BTC_MAINNET_ECDSA", "EVM_MAINNET_EIP1559", "SOL_XRPL_LTC_DOGE_MAINNET"
+    ]
+  },
+  "rpcAccessControl": {
+    "defaultMode": "AUTOPILOT",
+    "autopilotOverrideSupported": true,
+    "superuserBypassSupported": true,
+    "precedenceOrder": [
+      "SUPERUSER_BYPASS",
+      "AUTOPILOT_OVERRIDE",
+      "CUSTOM_USER_CREDENTIALS"
+    ],
+    "profiles": [
+      {
+        "id": "custom_operator",
+        "label": "Custom RPC Operator",
+        "role": "CUSTOM",
+        "usernameTemplate": "",
+        "passwordTemplate": "",
+        "authHeaderName": "",
+        "authHeaderValueTemplate": "",
+        "allowBypass": false
+      },
+      {
+        "id": "autopilot_node",
+        "label": "Autopilot Override",
+        "role": "AUTOPILOT",
+        "usernameTemplate": "{{RPC_USERNAME}}",
+        "passwordTemplate": "{{RPC_PASSWORD}}",
+        "authHeaderName": "X-API-Key",
+        "authHeaderValueTemplate": "{{RPC_ENDPOINT_API_KEY}}",
+        "allowBypass": false
+      },
+      {
+        "id": "superuser_admin",
+        "label": "Superuser Admin Bypass",
+        "role": "SUPERUSER",
+        "usernameTemplate": "{{RPC_SUPERUSER}}",
+        "passwordTemplate": "{{RPC_SUPERUSER_PASSWORD}}",
+        "authHeaderName": "Authorization",
+        "authHeaderValueTemplate": "Bearer {{API_SECRET}}",
+        "allowBypass": true
+      }
+    ]
+  },
+  "webhooks": [
+    {
+      "id": "deploy_webhook",
+      "urlTemplate": "{{PUBLIC_ORIGIN}}/api/deploy",
+      "authHeader": "Authorization",
+      "authValueTemplate": "Bearer {{API_SECRET}}"
+    },
+    {
+      "id": "plaid_webhook",
+      "urlTemplate": "{{PUBLIC_ORIGIN}}/webhooks/plaid",
+      "authHeader": "Authorization",
+      "authValueTemplate": "Bearer {{MAGIC_SECRET_KEY}}"
+    },
+    {
+      "id": "tx_settlement_webhook",
+      "urlTemplate": "{{PUBLIC_ORIGIN}}/webhooks/tx-settlement",
+      "authHeader": "X-Magic-API-Key",
+      "authValueTemplate": "{{MAGIC_API_KEY}}"
+    }
+  ]
+}

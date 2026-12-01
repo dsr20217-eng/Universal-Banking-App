@@ -1,0 +1,434 @@
+{
+  "schemaVersion": "2.0",
+  "environment": "PRODUCTION_LIVE",
+  "profileName": "CoreLens-Production-Live-Bootstrap",
+  "description": "Production-only live integrations manifest: Secrets BuildConfig bindings, Magic APIs, Plaid Production & global bank rails, webhooks, DEX/FX/oracle service providers, and elemental multi-chain relays.",
+  "secretBindings": [
+    {
+      "envKey": "MAGIC_API_KEY",
+      "buildConfigField": "BuildConfig.MAGIC_API_KEY",
+      "category": "Magic API & RPC Auth",
+      "injectionTarget": "X-Magic-API-Key, X-Magic-Secret-Key, Authorization: Bearer",
+      "requiredFor": "Magic Admin API, Magic Relay Gateway, authenticated RPC fallback"
+    },
+    {
+      "envKey": "MAGIC_PUBLISHABLE_KEY",
+      "buildConfigField": "BuildConfig.MAGIC_PUBLISHABLE_KEY",
+      "category": "Magic Publishable SDK",
+      "injectionTarget": "X-Magic-Publishable-Key",
+      "requiredFor": "Magic Production Wallet SDK & public client routing"
+    },
+    {
+      "envKey": "MAGIC_SECRET_KEY",
+      "buildConfigField": "BuildConfig.MAGIC_SECRET_KEY",
+      "category": "Magic Admin Secret",
+      "injectionTarget": "X-Magic-Secret-Key, Authorization: Bearer",
+      "requiredFor": "Magic Production Admin Auth & signed server relay actions"
+    },
+    {
+      "envKey": "COINGECKO_API_KEY",
+      "buildConfigField": "BuildConfig.COINGECKO_API_KEY",
+      "category": "Market Oracle",
+      "injectionTarget": "x-cg-demo-api-key / x-cg-pro-api-key",
+      "requiredFor": "CoinGecko Live Markets & Spot Oracle"
+    },
+    {
+      "envKey": "RPC_ENDPOINT_API_KEY",
+      "buildConfigField": "BuildConfig.RPC_ENDPOINT_API_KEY",
+      "category": "Blockchain RPC Auth",
+      "injectionTarget": "X-API-Key / Bearer token",
+      "requiredFor": "Authenticated cloud JSON-RPC nodes"
+    },
+    {
+      "envKey": "RPC_USERNAME",
+      "buildConfigField": "BuildConfig.RPC_USERNAME",
+      "category": "Bitcoin Core RPC BasicAuth",
+      "injectionTarget": "Authorization: Basic",
+      "requiredFor": "Local/Hosted Bitcoin Core Mainnet JSON-RPC (:8332)"
+    },
+    {
+      "envKey": "RPC_PASSWORD",
+      "buildConfigField": "BuildConfig.RPC_PASSWORD",
+      "category": "Bitcoin Core RPC BasicAuth",
+      "injectionTarget": "Authorization: Basic",
+      "requiredFor": "Local/Hosted Bitcoin Core Mainnet JSON-RPC (:8332)"
+    },
+    {
+      "envKey": "RPC_SUPERUSER",
+      "buildConfigField": "BuildConfig.RPC_SUPERUSER",
+      "category": "Superuser RPC Login",
+      "injectionTarget": "Superuser Override BasicAuth",
+      "requiredFor": "Privileged Superuser RPC login overriding Autopilot/Custom profiles"
+    },
+    {
+      "envKey": "RPC_SUPERUSER_PASSWORD",
+      "buildConfigField": "BuildConfig.RPC_SUPERUSER_PASSWORD",
+      "category": "Superuser RPC Password",
+      "injectionTarget": "Superuser Override BasicAuth",
+      "requiredFor": "Privileged Superuser RPC password for bypass & administrative commands"
+    },
+    {
+      "envKey": "PLAID_CLIENT_ID",
+      "buildConfigField": "BuildConfig.PLAID_CLIENT_ID",
+      "category": "Live Bank Rails",
+      "injectionTarget": "JSON body client_id -> https://production.plaid.com/*",
+      "requiredFor": "Plaid Production Link, Auth, Balances & ACH Transfers"
+    },
+    {
+      "envKey": "PLAID_SECRET",
+      "buildConfigField": "BuildConfig.PLAID_SECRET",
+      "category": "Live Bank Rails",
+      "injectionTarget": "JSON body secret -> https://production.plaid.com/*",
+      "requiredFor": "Plaid Production Link, Auth, Balances & ACH Transfers"
+    },
+    {
+      "envKey": "PLAID_ACCESS_TOKEN",
+      "buildConfigField": "BuildConfig.PLAID_ACCESS_TOKEN",
+      "category": "Pre-Linked Bank Token",
+      "injectionTarget": "JSON body access_token -> /auth/get, /accounts/balance/get, /transfer/*",
+      "requiredFor": "Instant live Plaid Item balance & ACH debit/credit settlement"
+    },
+    {
+      "envKey": "ZEROX_API_KEY",
+      "buildConfigField": "BuildConfig.ZEROX_API_KEY",
+      "category": "DEX Aggregator",
+      "injectionTarget": "0x-api-key -> https://api.0x.org/*",
+      "requiredFor": "0x Swap v2 EVM mainnet routing (ParaSwap v5 runs live alongside)"
+    },
+    {
+      "envKey": "PUBLIC_ORIGIN",
+      "buildConfigField": "BuildConfig.PUBLIC_ORIGIN",
+      "category": "Webhooks & Proxy Origin",
+      "injectionTarget": "{{PUBLIC_ORIGIN}}/webhooks/*",
+      "requiredFor": "Live webhook dispatch URLs & custom RDAP/Magic relay base"
+    },
+    {
+      "envKey": "API_SECRET",
+      "buildConfigField": "BuildConfig.API_SECRET",
+      "category": "Deploy & Superuser Bypass",
+      "injectionTarget": "Authorization: Bearer {{API_SECRET}}",
+      "requiredFor": "Protected deploy webhook, superuser RPC bypass & custom API Bearer auth"
+    },
+    {
+      "envKey": "GITHUB_TOKEN",
+      "buildConfigField": "BuildConfig.GITHUB_TOKEN",
+      "category": "GitHub Actions CI/CD",
+      "injectionTarget": "GitHub Workflow & Artifact Dispatch",
+      "requiredFor": "GitHub Actions workflow dispatch & release artifact publishing"
+    },
+    {
+      "envKey": "DEPLOY_TOKEN",
+      "buildConfigField": "BuildConfig.DEPLOY_TOKEN",
+      "category": "Deploy Automation",
+      "injectionTarget": "Authorization: Bearer {{DEPLOY_TOKEN}}",
+      "requiredFor": "Automated deploy endpoint bearer authentication"
+    }
+  ],
+  "magicApis": [
+    {
+      "id": "magic_admin_user",
+      "name": "Magic Admin Auth API",
+      "endpointUrl": "https://api.magic.link/v1/admin/auth/user/get",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "X-Magic-Secret-Key",
+      "authHeaderValue": "{{MAGIC_API_KEY}}",
+      "customHeadersText": "X-Magic-API-Key: {{MAGIC_API_KEY}}\nAuthorization: Bearer {{MAGIC_API_KEY}}",
+      "description": "Verifies Magic DID tokens and wallet auth sessions via BuildConfig.MAGIC_API_KEY."
+    },
+    {
+      "id": "magic_client_metadata",
+      "name": "Magic Client Config API",
+      "endpointUrl": "https://api.magic.link/v1/admin/client/get",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "X-Magic-API-Key",
+      "authHeaderValue": "{{MAGIC_API_KEY}}",
+      "customHeadersText": "X-Magic-Secret-Key: {{MAGIC_API_KEY}}",
+      "description": "Queries Magic live client integration metadata using MAGIC_API_KEY."
+    },
+    {
+      "id": "magic_evm_gateway",
+      "name": "Magic Authenticated EVM Relay",
+      "endpointUrl": "https://ethereum-rpc.publicnode.com",
+      "protocolType": "JSON_RPC",
+      "probeMethod": "eth_chainId",
+      "authHeaderName": "X-Magic-API-Key",
+      "authHeaderValue": "{{MAGIC_API_KEY}}",
+      "customHeadersText": "X-API-Key: {{RPC_ENDPOINT_API_KEY}}",
+      "description": "EVM mainnet JSON-RPC gateway carrying Magic & RPC API key headers."
+    }
+  ],
+  "bankRails": [
+    {
+      "id": "plaid_live_institutions",
+      "name": "Plaid Production Institutions",
+      "railType": "Plaid Production Directory",
+      "endpointUrl": "https://production.plaid.com/institutions/get",
+      "protocolType": "REST_POST",
+      "probeMethod": "POST /institutions/get",
+      "paramsTemplate": "{\"client_id\":\"{{PLAID_CLIENT_ID}}\",\"secret\":\"{{PLAID_SECRET}}\",\"count\":10,\"offset\":0,\"country_codes\":[\"US\",\"GB\",\"CA\"]}",
+      "description": "Live bank & institution lookup across US, GB, CA."
+    },
+    {
+      "id": "plaid_link_token",
+      "name": "Plaid Production Link Token",
+      "railType": "Plaid Hosted Link",
+      "endpointUrl": "https://production.plaid.com/link/token/create",
+      "protocolType": "REST_POST",
+      "probeMethod": "POST /link/token/create",
+      "paramsTemplate": "{\"client_id\":\"{{PLAID_CLIENT_ID}}\",\"secret\":\"{{PLAID_SECRET}}\",\"client_name\":\"CoreLens\",\"language\":\"en\",\"country_codes\":[\"US\"],\"products\":[\"auth\",\"transfer\"]}",
+      "description": "Generates live Plaid Hosted Link URLs for user bank account linking."
+    },
+    {
+      "id": "plaid_public_exchange",
+      "name": "Plaid Production Token Exchange",
+      "railType": "OAuth / Item Exchange",
+      "endpointUrl": "https://production.plaid.com/item/public_token/exchange",
+      "protocolType": "REST_POST",
+      "probeMethod": "POST /item/public_token/exchange",
+      "paramsTemplate": "{\"client_id\":\"{{PLAID_CLIENT_ID}}\",\"secret\":\"{{PLAID_SECRET}}\"}",
+      "description": "Exchanges Plaid public_token for persistent live access_token."
+    },
+    {
+      "id": "plaid_auth_ach",
+      "name": "Plaid Production ACH & Balances",
+      "railType": "US Fedwire / NACHA ACH",
+      "endpointUrl": "https://production.plaid.com/auth/get",
+      "protocolType": "REST_POST",
+      "probeMethod": "POST /auth/get",
+      "paramsTemplate": "{\"client_id\":\"{{PLAID_CLIENT_ID}}\",\"secret\":\"{{PLAID_SECRET}}\",\"access_token\":\"{{PLAID_ACCESS_TOKEN}}\"}",
+      "description": "Retrieves live checking/savings ABA routing numbers & real-time balances."
+    },
+    {
+      "id": "plaid_ach_transfer",
+      "name": "Plaid Production ACH Settlement",
+      "railType": "ACH Debit / Credit",
+      "endpointUrl": "https://production.plaid.com/transfer/authorization/create",
+      "protocolType": "REST_POST",
+      "probeMethod": "POST /transfer/authorization/create",
+      "paramsTemplate": "{\"client_id\":\"{{PLAID_CLIENT_ID}}\",\"secret\":\"{{PLAID_SECRET}}\",\"access_token\":\"{{PLAID_ACCESS_TOKEN}}\"}",
+      "description": "Authorizes and executes live ACH settlement transfers for crypto Buy/Sell."
+    }
+  ],
+  "webhooks": [
+    {
+      "id": "webhook_plaid_events",
+      "name": "Plaid Bank & ACH Webhook",
+      "eventTopic": "ITEM, AUTH, TRANSFERS_EVENTS",
+      "endpointUrl": "{{PUBLIC_ORIGIN}}/webhooks/plaid",
+      "protocolType": "WEBHOOK",
+      "authHeaderName": "Authorization",
+      "authHeaderValue": "Bearer {{MAGIC_API_KEY}}",
+      "description": "Receives and dispatches Plaid Production Item, Auth, and ACH Transfer settlement events."
+    },
+    {
+      "id": "webhook_tx_settlement",
+      "name": "On-Chain Settlement Webhook",
+      "eventTopic": "tx.confirmed, tx.broadcast",
+      "endpointUrl": "{{PUBLIC_ORIGIN}}/webhooks/tx-settlement",
+      "protocolType": "WEBHOOK",
+      "authHeaderName": "X-Magic-API-Key",
+      "authHeaderValue": "{{MAGIC_API_KEY}}",
+      "description": "Dispatches live BTC/EVM/LTC/DOGE transaction broadcast and confirmation events."
+    },
+    {
+      "id": "webhook_swap_fill",
+      "name": "DEX & Coinbase Execution Webhook",
+      "eventTopic": "swap.executed, order.filled",
+      "endpointUrl": "{{PUBLIC_ORIGIN}}/webhooks/swap-fill",
+      "protocolType": "WEBHOOK",
+      "authHeaderName": "X-API-Key",
+      "authHeaderValue": "{{RPC_ENDPOINT_API_KEY}}",
+      "description": "Publishes live ParaSwap/0x DEX swap fills and Coinbase spot Buy/Sell order receipts."
+    },
+    {
+      "id": "webhook_deploy_app",
+      "name": "Protected Deploy Webhook API",
+      "eventTopic": "deploy.completed",
+      "endpointUrl": "{{PUBLIC_ORIGIN}}/api/deploy",
+      "protocolType": "WEBHOOK",
+      "authHeaderName": "Authorization",
+      "authHeaderValue": "Bearer {{API_SECRET}}",
+      "description": "Triggers protected deployment webhook authenticated with Bearer BuildConfig.API_SECRET."
+    }
+  ],
+  "serviceProviders": [
+    {
+      "id": "provider_coinbase_spot",
+      "name": "Coinbase Exchange Live Spot",
+      "category": "Spot Fiat <-> Crypto Oracle",
+      "endpointUrl": "https://api.coinbase.com/v2/prices/BTC-USD/spot",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "",
+      "authHeaderValue": "",
+      "description": "Live BTC, ETH, SOL, BNB, MATIC, AVAX, LTC, DOGE, XRP, USDC, USDT spot quotes across 24 fiats."
+    },
+    {
+      "id": "provider_open_fx",
+      "name": "Open Exchange Rates Live FX",
+      "category": "24-Currency ISO-4217 FX",
+      "endpointUrl": "https://open.er-api.com/v6/latest/USD",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "",
+      "authHeaderValue": "",
+      "description": "Live USD base FX rates across USD, EUR, GBP, JPY, CHF, CAD, AUD, SGD, INR, BRL, MXN, KRW, HKD, SEK, NOK, NZD, PLN, ZAR, AED, SAR, TRY, CNY, TWD, THB."
+    },
+    {
+      "id": "provider_coingecko",
+      "name": "CoinGecko Live Markets Oracle",
+      "category": "Market Cap & Price Feed",
+      "endpointUrl": "https://api.coingecko.com/api/v3/ping",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "x-cg-demo-api-key",
+      "authHeaderValue": "{{COINGECKO_API_KEY}}",
+      "description": "15-coin market quotes, 24h deltas, and sparklines (supports Demo and Pro COINGECKO_API_KEY)."
+    },
+    {
+      "id": "provider_paraswap_dex",
+      "name": "ParaSwap v5 Live DEX Router",
+      "category": "Multi-Chain EVM DEX Aggregator",
+      "endpointUrl": "https://apiv5.paraswap.io/tokens/1",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "",
+      "authHeaderValue": "",
+      "description": "Live EVM DEX quotes & signed transaction calldata for Ethereum, Polygon, Arbitrum, Base, BSC, Avalanche."
+    },
+    {
+      "id": "provider_zerox_dex",
+      "name": "0x Swap v2 Live DEX API",
+      "category": "Allowance-Holder DEX Aggregator",
+      "endpointUrl": "https://api.0x.org/sources?chainId=1",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "0x-api-key",
+      "authHeaderValue": "{{ZEROX_API_KEY}}",
+      "description": "0x Swap v2 live liquidity aggregator authenticated via BuildConfig.ZEROX_API_KEY."
+    },
+    {
+      "id": "provider_rdap",
+      "name": "RDAP Authority Registry",
+      "category": "Domain & Origin Verification",
+      "endpointUrl": "https://rdap.org/domain/bitcoin.org",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "",
+      "authHeaderValue": "",
+      "description": "Authoritative RDAP domain/ASN lookup for endpoint origin verification."
+    }
+  ],
+  "elementalCryptoLinks": [
+    {
+      "name": "Mempool.space Bitcoin Mainnet",
+      "chainName": "Bitcoin",
+      "ticker": "BTC",
+      "protocolType": "REST_GET",
+      "endpointUrl": "https://mempool.space/api",
+      "probeMethod": "GET /v1/fees/recommended",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "Bitcoin Core Local Mainnet RPC",
+      "chainName": "Bitcoin",
+      "ticker": "BTC",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "http://127.0.0.1:8332",
+      "probeMethod": "getblockchaininfo",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "Ethereum Mainnet Live RPC",
+      "chainName": "Ethereum",
+      "ticker": "ETH",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://ethereum-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "Polygon PoS Mainnet Live RPC",
+      "chainName": "Polygon",
+      "ticker": "MATIC",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://polygon-bor-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "Arbitrum One Mainnet Live RPC",
+      "chainName": "Arbitrum",
+      "ticker": "ETH",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://arbitrum-one-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "Base Mainnet Live RPC",
+      "chainName": "Base",
+      "ticker": "ETH",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://base-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "BNB Smart Chain Mainnet RPC",
+      "chainName": "BNB Chain",
+      "ticker": "BNB",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://bsc-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "Avalanche C-Chain Mainnet RPC",
+      "chainName": "Avalanche",
+      "ticker": "AVAX",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://avalanche-c-chain-rpc.publicnode.com",
+      "probeMethod": "eth_blockNumber",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "Litecoin.space Mainnet Explorer",
+      "chainName": "Litecoin",
+      "ticker": "LTC",
+      "protocolType": "REST_GET",
+      "endpointUrl": "https://litecoinspace.org/api",
+      "probeMethod": "GET /v1/fees/recommended",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "Dogecoin BlockCypher Mainnet",
+      "chainName": "Dogecoin",
+      "ticker": "DOGE",
+      "protocolType": "REST_GET",
+      "endpointUrl": "https://api.blockcypher.com/v1/doge/main",
+      "probeMethod": "GET /",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "Solana Mainnet-Beta Live RPC",
+      "chainName": "Solana",
+      "ticker": "SOL",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://api.mainnet-beta.solana.com",
+      "probeMethod": "getHealth",
+      "probeParamsJson": "[]"
+    },
+    {
+      "name": "XRP Ledger Mainnet Cluster",
+      "chainName": "XRP Ledger",
+      "ticker": "XRP",
+      "protocolType": "JSON_RPC",
+      "endpointUrl": "https://xrplcluster.com",
+      "probeMethod": "server_info",
+      "probeParamsJson": "[{}]"
+    }
+  ]
+}

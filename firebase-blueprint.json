@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "CloudUserProfile": {
+      "title": "CloudUserProfile",
+      "description": "Authenticated CoreLens operator profile storing display identity, preferred fiat currency, active environment ID, and server timestamps.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching path userId" },
+        "displayName": { "type": "string", "description": "Operator display name (1-80 chars)" },
+        "email": { "type": "string", "format": "email", "description": "Verified Google account email" },
+        "preferredFiat": { "type": "string", "description": "ISO-4217 preferred fiat code (3-8 chars)" },
+        "activeEnvironmentId": { "type": "string", "description": "Active CoreLens environment preset ID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server-generated creation timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server-generated update timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["uid", "displayName", "email", "preferredFiat", "activeEnvironmentId", "createdAt", "updatedAt"]
+    },
+    "CloudRelayEndpoint": {
+      "title": "CloudRelayEndpoint",
+      "description": "User-owned multi-chain JSON-RPC, REST, Magic API, Bank Rail, or Webhook endpoint telemetry state synced across devices (secret-redacted).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Connector display name" },
+        "chainName": { "type": "string", "description": "Chain or service ecosystem name" },
+        "ticker": { "type": "string", "description": "Ticker or tag" },
+        "protocolType": { "type": "string", "enum": ["JSON_RPC", "REST_GET", "REST_POST", "WEBHOOK"] },
+        "endpointUrl": { "type": "string", "description": "Endpoint URL or template" },
+        "probeMethod": { "type": "string", "description": "RPC or HTTP probe method" },
+        "lastStatus": { "type": "string", "description": "Latest probe status label" },
+        "latencyMs": { "type": "integer", "description": "Latest probe round-trip latency in ms" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "name", "chainName", "ticker", "protocolType", "endpointUrl", "probeMethod", "lastStatus", "latencyMs", "createdAt", "updatedAt"]
+    },
+    "CloudWatchAddress": {
+      "title": "CloudWatchAddress",
+      "description": "Watch-only public blockchain address synced to Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "label": { "type": "string", "description": "Address label" },
+        "chainName": { "type": "string", "description": "Blockchain name" },
+        "ticker": { "type": "string", "description": "Asset ticker" },
+        "address": { "type": "string", "description": "Public blockchain address" },
+        "formatClassification": { "type": "string", "description": "Detected address format (Bech32, EVM, etc.)" },
+        "confirmedSatoshis": { "type": "integer", "description": "Confirmed balance in smallest units" },
+        "txCount": { "type": "integer", "description": "Observed transaction count" },
+        "notes": { "type": "string", "description": "Operator notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "label", "chainName", "ticker", "address", "formatClassification", "confirmedSatoshis", "txCount", "notes", "createdAt", "updatedAt"]
+    },
+    "CloudAlgoFlow": {
+      "title": "CloudAlgoFlow",
+      "description": "Automated CoreLens AlgoFlows rule pipeline synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Flow name" },
+        "description": { "type": "string", "description": "Flow description" },
+        "category": { "type": "string", "enum": ["ORACLE", "WATCHLIST", "RELAY", "HYBRID"] },
+        "stepsCsv": { "type": "string", "description": "Comma-separated step identifiers" },
+        "mathFormula": { "type": "string", "description": "Math expression" },
+        "triggerMode": { "type": "string", "enum": ["MANUAL", "AUTO_60S", "AUTO_300S"] },
+        "enabled": { "type": "boolean", "description": "Whether flow is active" },
+        "lastRunStatus": { "type": "string", "description": "Last run status label" },
+        "executionCount": { "type": "integer", "description": "Execution counter" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "name", "description", "category", "stepsCsv", "mathFormula", "triggerMode", "enabled", "lastRunStatus", "executionCount", "createdAt", "updatedAt"]
+    },
+    "CloudDispatchLog": {
+      "title": "CloudDispatchLog",
+      "description": "Immutable webhook and email dispatch audit entry stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "boxType": { "type": "string", "enum": ["OUTBOX", "INBOX"] },
+        "subject": { "type": "string", "description": "Dispatch subject" },
+        "recipientEmail": { "type": "string", "description": "Target email address if applicable" },
+        "targetWebhookUrl": { "type": "string", "description": "Target webhook URL if applicable" },
+        "status": { "type": "string", "enum": ["DRAFT", "SENT_EMAIL", "DELIVERED_WEBHOOK", "WEBHOOK_RESPONSE", "ALGOFLOW_LOG", "FAILED"] },
+        "httpStatusCode": { "type": "integer", "description": "HTTP status code (0 if N/A)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "boxType", "subject", "recipientEmail", "targetWebhookUrl", "status", "httpStatusCode", "createdAt"]
+    },
+    "CloudAiInsight": {
+      "title": "CloudAiInsight",
+      "description": "Immutable Gemini AI Logic protocol, transaction, or integration diagnostic insight saved by the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "topic": { "type": "string", "description": "Analysis topic label" },
+        "promptSummary": { "type": "string", "description": "Condensed prompt summary" },
+        "modelName": { "type": "string", "description": "Gemini model identifier" },
+        "responseMarkdown": { "type": "string", "description": "AI generated analysis" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "topic", "promptSummary", "modelName", "responseMarkdown", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/CloudUserProfile" },
+      "description": "Authenticated operator profile document isolated per user."
+    },
+    "/users/{userId}/relayEndpoints/{relayId}": {
+      "schema": { "$ref": "#/entities/CloudRelayEndpoint" },
+      "description": "Synced multi-chain RPC, Magic API, Bank Rail, and Webhook endpoints for the signed-in user."
+    },
+    "/users/{userId}/watchAddresses/{addressId}": {
+      "schema": { "$ref": "#/entities/CloudWatchAddress" },
+      "description": "Synced watch-only public addresses for the signed-in user."
+    },
+    "/users/{userId}/algoFlows/{flowId}": {
+      "schema": { "$ref": "#/entities/CloudAlgoFlow" },
+      "description": "Synced AlgoFlows automation rules for the signed-in user."
+    },
+    "/users/{userId}/dispatchLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CloudDispatchLog" },
+      "description": "Immutable webhook and email dispatch logs for the signed-in user."
+    },
+    "/users/{userId}/aiInsights/{insightId}": {
+      "schema": { "$ref": "#/entities/CloudAiInsight" },
+      "description": "Saved Firebase AI Logic (Gemini) analysis insights for the signed-in user."
+    }
+  }
+}

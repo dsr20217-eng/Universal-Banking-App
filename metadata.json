@@ -1,0 +1,8 @@
+{
+  "name": "CoreLens",
+  "description": "CoreLens: All-in-one read-only Bitcoin Core & multi-chain RPC monitor, watch-only address portfolio, live market/mempool oracle, AlgoFlows AppEngine, protocol codec lab, tx hex inspector, and webhook/SAF dispatch studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

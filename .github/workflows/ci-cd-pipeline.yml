@@ -1,0 +1,77 @@
+name: CoreLens Android CI
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+    branches: [main, master, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_PACKAGE_NAME: com.aistudio.corelens.bxkrtq
+
+jobs:
+  android-test-and-build:
+    name: Build & Unit Test (${{ env.APP_PACKAGE_NAME }})
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+
+      - name: Prepare debug keystore and .env
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+
+      - name: Verify package configuration, Firebase & production manifests
+        run: |
+          grep -q 'applicationId = "com.aistudio.corelens.bxkrtq"' app/build.gradle.kts
+          grep -q '"com.aistudio.corelens.bxkrtq"' app/google-services.json
+          python3 - <<'PY'
+          import json, pathlib
+          for p in [
+              "app/src/main/assets/autopilot_rpc_config.json",
+              "app/src/main/assets/live_integrations_bootstrap.json",
+              "app/src/main/assets/magic_production_config.json",
+              "firebase.json",
+              "firebase-blueprint.json",
+              "app/google-services.json",
+          ]:
+              json.loads(pathlib.Path(p).read_text(encoding="utf-8"))
+          assert pathlib.Path("firestore.rules").exists()
+          assert not pathlib.Path("app/src/test/java/com/example/ExampleUnitTest.kt").exists()
+          assert not pathlib.Path("app/src/androidTest").exists()
+          PY
+
+      - name: Run unit tests and assemble debug APK
+        run: gradle :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: corelens-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14

@@ -1,0 +1,76 @@
+name: CoreLens Production Magic & RPC Audit
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'app/src/main/assets/**'
+      - 'app/src/main/java/com/example/core/**'
+      - '.env.example'
+      - '.github/workflows/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  magic-production-audit:
+    name: Magic Production Config, 17 Secrets & Firebase Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Magic Production, Firebase & RPC Access Control Configs
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+
+          env_lines = pathlib.Path(".env.example").read_text(encoding="utf-8").splitlines()
+          expected_keys = [
+              "PUBLIC_ORIGIN", "MAGIC_API_KEY", "MAGIC_PUBLISHABLE_KEY", "MAGIC_SECRET_KEY",
+              "COINGECKO_API_KEY", "RPC_ENDPOINT_API_KEY", "RPC_USERNAME", "RPC_PASSWORD",
+              "RPC_SUPERUSER", "RPC_SUPERUSER_PASSWORD", "PLAID_CLIENT_ID", "PLAID_SECRET",
+              "PLAID_ACCESS_TOKEN", "ZEROX_API_KEY", "API_SECRET", "GITHUB_TOKEN", "DEPLOY_TOKEN",
+          ]
+          for key in expected_keys:
+              assert any(line.startswith(f"{key}=") for line in env_lines), f"Missing {key} in .env.example"
+
+          magic_cfg = json.loads(pathlib.Path("app/src/main/assets/magic_production_config.json").read_text(encoding="utf-8"))
+          assert magic_cfg["environment"] == "PRODUCTION_LIVE"
+          assert magic_cfg["strictProductionOnly"] is True
+          assert magic_cfg["paymentsAndCurrency"]["plaidProductionBaseUrl"] == "https://production.plaid.com"
+          assert len(magic_cfg["paymentsAndCurrency"]["supportedFiatCurrencies"]) == 24
+
+          ap_cfg = json.loads(pathlib.Path("app/src/main/assets/autopilot_rpc_config.json").read_text(encoding="utf-8"))
+          roles = {u["role"] for u in ap_cfg["rpcUsers"]}
+          assert {"CUSTOM", "AUTOPILOT", "SUPERUSER"}.issubset(roles)
+
+          json.loads(pathlib.Path("firebase.json").read_text(encoding="utf-8"))
+          json.loads(pathlib.Path("firebase-blueprint.json").read_text(encoding="utf-8"))
+          assert pathlib.Path("firestore.rules").exists()
+          assert not pathlib.Path("app/src/test/java/com/example/ExampleUnitTest.kt").exists()
+          assert not pathlib.Path("app/src/androidTest").exists()
+          print("All 17 secrets, Magic production config, Firebase rules/blueprint, and multi-user RPC roles verified.")
+          PY
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+
+      - name: Run CoreLens Unit Test Suite
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+          gradle :app:testDebugUnitTest

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CoreLens</string>
+    <string name="nav_node">Node</string>
+    <string name="nav_wallet">Wallet</string>
+    <string name="nav_market">Market</string>
+    <string name="nav_flows">Flows</string>
+    <string name="nav_codec">Codec</string>
+    <string name="nav_dispatch">Dispatch</string>
+    <string name="hero_banner_desc">CoreLens protocol network telemetry visualization</string>
+    <string name="creator_compliance_notice">Watch-only public address monitor and market oracle. Use the Wallet tab for encrypted HD key custody, transaction signing, and broadcasting.</string>
+    <string name="biometric_gate_title">CoreLens Security Gate</string>
+    <string name="biometric_gate_subtitle">Verify identity with device biometrics or screen lock to access the live dashboard, HD vaults, and bank rails.</string>
+    <string name="biometric_unlock_cta">Unlock Dashboard</string>
+    <string name="system_hub_tab_label">System &amp; Paths</string>
+</resources>

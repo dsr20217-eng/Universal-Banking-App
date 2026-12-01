@@ -1,0 +1,174 @@
+name: Deploy App
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      build_variant:
+        description: Android build variant to package
+        required: false
+        default: release
+        type: choice
+        options:
+          - release
+          - debug
+      skip_webhook:
+        description: Skip protected deploy webhook call
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_PACKAGE_NAME: com.aistudio.corelens.bxkrtq
+
+jobs:
+  deploy:
+    name: Build & Deploy (${{ env.APP_PACKAGE_NAME }})
+    runs-on: ubuntu-latest
+
+    env:
+      API_SECRET: ${{ secrets.API_SECRET }}
+      DEPLOY_API_URL: ${{ secrets.DEPLOY_API_URL || vars.DEPLOY_API_URL }}
+      BUILD_VARIANT: ${{ inputs.build_variant || 'release' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify secret exists
+        run: |
+          if [ -z "$API_SECRET" ]; then
+            echo "API_SECRET is missing"
+            exit 1
+          fi
+          echo "API_SECRET is configured for $APP_PACKAGE_NAME ($BUILD_VARIANT)"
+
+      - name: Validate production & Firebase JSON manifests
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          for name in [
+              "app/src/main/assets/autopilot_rpc_config.json",
+              "app/src/main/assets/live_integrations_bootstrap.json",
+              "app/src/main/assets/magic_production_config.json",
+              "firebase.json",
+              "firebase-blueprint.json",
+              "app/google-services.json",
+          ]:
+              data = json.loads(pathlib.Path(name).read_text(encoding="utf-8"))
+              print(f"Verified JSON: {name}")
+          assert pathlib.Path("firestore.rules").exists(), "Missing firestore.rules"
+          assert not pathlib.Path("app/src/test/java/com/example/ExampleUnitTest.kt").exists()
+          assert not pathlib.Path("app/src/androidTest").exists()
+          PY
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
+
+      - name: Configure .env from GitHub Secrets (17 bindings)
+        env:
+          PUBLIC_ORIGIN: ${{ secrets.PUBLIC_ORIGIN }}
+          MAGIC_API_KEY: ${{ secrets.MAGIC_API_KEY }}
+          MAGIC_PUBLISHABLE_KEY: ${{ secrets.MAGIC_PUBLISHABLE_KEY }}
+          MAGIC_SECRET_KEY: ${{ secrets.MAGIC_SECRET_KEY }}
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          RPC_ENDPOINT_API_KEY: ${{ secrets.RPC_ENDPOINT_API_KEY }}
+          RPC_USERNAME: ${{ secrets.RPC_USERNAME }}
+          RPC_PASSWORD: ${{ secrets.RPC_PASSWORD }}
+          RPC_SUPERUSER: ${{ secrets.RPC_SUPERUSER }}
+          RPC_SUPERUSER_PASSWORD: ${{ secrets.RPC_SUPERUSER_PASSWORD }}
+          PLAID_CLIENT_ID: ${{ secrets.PLAID_CLIENT_ID }}
+          PLAID_SECRET: ${{ secrets.PLAID_SECRET }}
+          PLAID_ACCESS_TOKEN: ${{ secrets.PLAID_ACCESS_TOKEN }}
+          ZEROX_API_KEY: ${{ secrets.ZEROX_API_KEY }}
+          API_SECRET: ${{ secrets.API_SECRET }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os
+          keys = [
+              "PUBLIC_ORIGIN", "MAGIC_API_KEY", "MAGIC_PUBLISHABLE_KEY", "MAGIC_SECRET_KEY",
+              "COINGECKO_API_KEY", "RPC_ENDPOINT_API_KEY", "RPC_USERNAME", "RPC_PASSWORD",
+              "RPC_SUPERUSER", "RPC_SUPERUSER_PASSWORD", "PLAID_CLIENT_ID", "PLAID_SECRET",
+              "PLAID_ACCESS_TOKEN", "ZEROX_API_KEY", "API_SECRET", "GITHUB_TOKEN", "DEPLOY_TOKEN",
+          ]
+          lines = open(".env.example", "r", encoding="utf-8").read().splitlines()
+          out = []
+          for line in lines:
+              replaced = False
+              for k in keys:
+                  val = os.environ.get(k, "")
+                  if val and line.startswith(f"{k}="):
+                      out.append(f"{k}={val}")
+                      replaced = True
+                      break
+              if not replaced:
+                  out.append(line)
+          with open(".env", "w", encoding="utf-8") as f:
+              f.write("\n".join(out) + "\n")
+          PY
+
+      - name: Prepare Android signing keystores
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ "$BUILD_VARIANT" = "release" ]; then
+            if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+              echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > release.keystore
+            elif [ ! -f release.keystore ]; then
+              echo "RELEASE_KEYSTORE_BASE64 secret is missing for release signing."
+              exit 1
+            fi
+          fi
+
+      - name: Run unit tests and build Android artifacts
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ "$BUILD_VARIANT" = "debug" ]; then
+            gradle :app:testDebugUnitTest :app:assembleDebug
+          else
+            gradle :app:testDebugUnitTest :app:bundleRelease :app:assembleRelease
+          fi
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: corelens-${{ env.BUILD_VARIANT }}-artifacts
+          path: |
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/apk/**/*.apk
+          retention-days: 30
+
+      - name: Call protected deploy API
+        if: ${{ env.DEPLOY_API_URL != '' && !inputs.skip_webhook }}
+        run: |
+          echo "Starting deployment for $APP_PACKAGE_NAME..."
+          PAYLOAD=$(python3 -c 'import json, os; print(json.dumps({"packageName": os.environ["APP_PACKAGE_NAME"], "variant": os.environ["BUILD_VARIANT"], "sha": os.environ["GITHUB_SHA"], "ref": os.environ["GITHUB_REF_NAME"]}))')
+          curl -fsSL -X POST "$DEPLOY_API_URL" \
+            -H "Authorization: Bearer $API_SECRET" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD"
