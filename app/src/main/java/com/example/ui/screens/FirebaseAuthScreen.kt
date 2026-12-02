@@ -102,7 +102,7 @@ fun FirebaseAuthScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.hero_corelens_telemetry),
+                            painter = painterResource(id = R.drawable.img_node_hero),
                             contentDescription = stringResource(id = R.string.hero_banner_desc),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
