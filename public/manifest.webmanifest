@@ -1,0 +1,19 @@
+{
+  "name": "PLEXUS DECILLION",
+  "short_name": "PLEXUS",
+  "description": "Sovereign multi-chain crypto, fiat FX, A-Z wallets, global banking & prepaid transfer engine operating on Open Web Direct Distribution.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020204",
+  "theme_color": "#c5b358",
+  "orientation": "any",
+  "categories": ["finance", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

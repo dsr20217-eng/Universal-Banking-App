@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme {
+  --color-void: #020204;
+  --color-panel: rgba(10, 10, 12, 0.9);
+  --color-gold: #c5b358;
+  --color-dim: #737a8a;
+  --color-resolve: #00f3ff;
+  --color-rage: #ff3838;
+  --color-triumph: #ffd700;
+
+  --font-mythic: "Cinzel", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-tech: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --animate-float-slow: float 8s infinite ease-in-out;
+  --animate-float-normal: float 6s infinite ease-in-out;
+  --animate-float-fast: float 2s infinite ease-in-out;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(1deg); }
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 8px var(--primary-glow));
+  }
+  50% {
+    filter: drop-shadow(0 0 20px var(--primary-glow));
+  }
+}
+
+:root {
+  --primary-glow: #00f3ff;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #020204;
+  color: #e0e0e0;
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  overflow: hidden;
+  background-image:
+    linear-gradient(rgba(197, 179, 88, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(197, 179, 88, 0.03) 1px, transparent 1px);
+  background-size: 50px 50px;
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 3s infinite ease-in-out;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom Scrollbar for Webkit */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #020204;
+}
+::-webkit-scrollbar-thumb {
+  background: #2a2a32;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #c5b358;
+}
