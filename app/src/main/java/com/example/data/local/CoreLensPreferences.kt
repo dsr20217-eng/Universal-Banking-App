@@ -32,6 +32,9 @@ data class AutoSavedSettings(
     val localhost8332OverrideTargetUrl: String = "",
     val localhost8332AutoFallbackHostBridge: Boolean = true,
     val localhost8332ForceSuperuserHeaders: Boolean = true,
+    val modifiedServerAddress: String = "",
+    val jumperServerUrl: String = "",
+    val jumperOverrideEnabled: Boolean = false,
     val customAutopilotJson: String = "",
     val customDomain: String = "corelens.local",
     val senderEmail: String = "dispatch@corelens.local",
@@ -53,7 +56,9 @@ data class AutoSavedSettings(
     val ftpHost: String = "",
     val ftpPort: Int = 21,
     val ftpUsername: String = "anonymous",
-    val ftpRemoteDir: String = "/corelens_state.json"
+    val ftpRemoteDir: String = "/corelens_state.json",
+    val jumperFtpHost: String = "",
+    val jumperFtpPort: Int = 21
 ) {
     val isWalletPinEnabled: Boolean get() = walletPinHash.isNotBlank() && walletPinSalt.isNotBlank()
 }
@@ -78,6 +83,9 @@ class CoreLensPreferences(private val context: Context) {
         val LOCALHOST_8332_OVERRIDE_TARGET_URL = stringPreferencesKey("localhost_8332_override_target_url")
         val LOCALHOST_8332_AUTO_FALLBACK_HOST_BRIDGE = booleanPreferencesKey("localhost_8332_auto_fallback_host_bridge")
         val LOCALHOST_8332_FORCE_SUPERUSER_HEADERS = booleanPreferencesKey("localhost_8332_force_superuser_headers")
+        val MODIFIED_SERVER_ADDRESS = stringPreferencesKey("modified_server_address")
+        val JUMPER_SERVER_URL = stringPreferencesKey("jumper_server_url")
+        val JUMPER_OVERRIDE_ENABLED = booleanPreferencesKey("jumper_override_enabled")
         val CUSTOM_AUTOPILOT_JSON = stringPreferencesKey("custom_autopilot_json")
         val CUSTOM_DOMAIN = stringPreferencesKey("custom_domain")
         val SENDER_EMAIL = stringPreferencesKey("sender_email")
@@ -100,6 +108,8 @@ class CoreLensPreferences(private val context: Context) {
         val FTP_PORT = intPreferencesKey("ftp_port")
         val FTP_USERNAME = stringPreferencesKey("ftp_username")
         val FTP_REMOTE_DIR = stringPreferencesKey("ftp_remote_dir")
+        val JUMPER_FTP_HOST = stringPreferencesKey("jumper_ftp_host")
+        val JUMPER_FTP_PORT = intPreferencesKey("jumper_ftp_port")
     }
 
     val settingsFlow: Flow<AutoSavedSettings> = context.coreLensDataStore.data.map { prefs ->
@@ -123,6 +133,9 @@ class CoreLensPreferences(private val context: Context) {
             localhost8332OverrideTargetUrl = prefs[Keys.LOCALHOST_8332_OVERRIDE_TARGET_URL] ?: "",
             localhost8332AutoFallbackHostBridge = prefs[Keys.LOCALHOST_8332_AUTO_FALLBACK_HOST_BRIDGE] ?: true,
             localhost8332ForceSuperuserHeaders = prefs[Keys.LOCALHOST_8332_FORCE_SUPERUSER_HEADERS] ?: true,
+            modifiedServerAddress = prefs[Keys.MODIFIED_SERVER_ADDRESS] ?: "",
+            jumperServerUrl = prefs[Keys.JUMPER_SERVER_URL] ?: "",
+            jumperOverrideEnabled = prefs[Keys.JUMPER_OVERRIDE_ENABLED] ?: false,
             customAutopilotJson = prefs[Keys.CUSTOM_AUTOPILOT_JSON] ?: "",
             customDomain = prefs[Keys.CUSTOM_DOMAIN] ?: "corelens.local",
             senderEmail = prefs[Keys.SENDER_EMAIL] ?: "dispatch@corelens.local",
@@ -148,7 +161,9 @@ class CoreLensPreferences(private val context: Context) {
             ftpHost = prefs[Keys.FTP_HOST] ?: "",
             ftpPort = prefs[Keys.FTP_PORT] ?: 21,
             ftpUsername = prefs[Keys.FTP_USERNAME] ?: "anonymous",
-            ftpRemoteDir = prefs[Keys.FTP_REMOTE_DIR] ?: "/corelens_state.json"
+            ftpRemoteDir = prefs[Keys.FTP_REMOTE_DIR] ?: "/corelens_state.json",
+            jumperFtpHost = prefs[Keys.JUMPER_FTP_HOST] ?: "",
+            jumperFtpPort = prefs[Keys.JUMPER_FTP_PORT] ?: 21
         )
     }
 
@@ -169,7 +184,10 @@ class CoreLensPreferences(private val context: Context) {
         localhost8332OverrideEnabled: Boolean? = null,
         localhost8332OverrideTargetUrl: String? = null,
         localhost8332AutoFallbackHostBridge: Boolean? = null,
-        localhost8332ForceSuperuserHeaders: Boolean? = null
+        localhost8332ForceSuperuserHeaders: Boolean? = null,
+        modifiedServerAddress: String? = null,
+        jumperServerUrl: String? = null,
+        jumperOverrideEnabled: Boolean? = null
     ) {
         context.coreLensDataStore.edit { prefs ->
             prefs[Keys.LAST_RPC_HOST] = host
@@ -189,6 +207,9 @@ class CoreLensPreferences(private val context: Context) {
             if (localhost8332OverrideTargetUrl != null) prefs[Keys.LOCALHOST_8332_OVERRIDE_TARGET_URL] = localhost8332OverrideTargetUrl
             if (localhost8332AutoFallbackHostBridge != null) prefs[Keys.LOCALHOST_8332_AUTO_FALLBACK_HOST_BRIDGE] = localhost8332AutoFallbackHostBridge
             if (localhost8332ForceSuperuserHeaders != null) prefs[Keys.LOCALHOST_8332_FORCE_SUPERUSER_HEADERS] = localhost8332ForceSuperuserHeaders
+            if (modifiedServerAddress != null) prefs[Keys.MODIFIED_SERVER_ADDRESS] = modifiedServerAddress
+            if (jumperServerUrl != null) prefs[Keys.JUMPER_SERVER_URL] = jumperServerUrl
+            if (jumperOverrideEnabled != null) prefs[Keys.JUMPER_OVERRIDE_ENABLED] = jumperOverrideEnabled
         }
     }
 
@@ -196,13 +217,19 @@ class CoreLensPreferences(private val context: Context) {
         enabled: Boolean,
         targetUrl: String,
         autoFallbackHostBridge: Boolean,
-        forceSuperuserHeaders: Boolean
+        forceSuperuserHeaders: Boolean,
+        modifiedServerAddress: String? = null,
+        jumperServerUrl: String? = null,
+        jumperOverrideEnabled: Boolean? = null
     ) {
         context.coreLensDataStore.edit { prefs ->
             prefs[Keys.LOCALHOST_8332_OVERRIDE_ENABLED] = enabled
             prefs[Keys.LOCALHOST_8332_OVERRIDE_TARGET_URL] = targetUrl
             prefs[Keys.LOCALHOST_8332_AUTO_FALLBACK_HOST_BRIDGE] = autoFallbackHostBridge
             prefs[Keys.LOCALHOST_8332_FORCE_SUPERUSER_HEADERS] = forceSuperuserHeaders
+            if (modifiedServerAddress != null) prefs[Keys.MODIFIED_SERVER_ADDRESS] = modifiedServerAddress
+            if (jumperServerUrl != null) prefs[Keys.JUMPER_SERVER_URL] = jumperServerUrl
+            if (jumperOverrideEnabled != null) prefs[Keys.JUMPER_OVERRIDE_ENABLED] = jumperOverrideEnabled
         }
     }
 
@@ -312,12 +339,21 @@ class CoreLensPreferences(private val context: Context) {
         }
     }
 
-    suspend fun saveFtpSettings(host: String, port: Int, username: String, remoteDir: String) {
+    suspend fun saveFtpSettings(
+        host: String,
+        port: Int,
+        username: String,
+        remoteDir: String,
+        jumperFtpHost: String? = null,
+        jumperFtpPort: Int? = null
+    ) {
         context.coreLensDataStore.edit { prefs ->
             prefs[Keys.FTP_HOST] = host
             prefs[Keys.FTP_PORT] = port
             prefs[Keys.FTP_USERNAME] = username
             prefs[Keys.FTP_REMOTE_DIR] = remoteDir
+            if (jumperFtpHost != null) prefs[Keys.JUMPER_FTP_HOST] = jumperFtpHost
+            if (jumperFtpPort != null) prefs[Keys.JUMPER_FTP_PORT] = jumperFtpPort
         }
     }
 }

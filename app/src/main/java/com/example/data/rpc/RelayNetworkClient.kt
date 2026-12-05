@@ -32,7 +32,11 @@ class RelayNetworkClient {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun probeEndpoint(endpoint: RelayEndpointEntity): EndpointProbeResult = withContext(Dispatchers.IO) {
+    suspend fun probeEndpoint(
+        endpoint: RelayEndpointEntity,
+        jumperServerUrlOverride: String = "",
+        modifiedAddressOverride: String = ""
+    ): EndpointProbeResult = withContext(Dispatchers.IO) {
         val timeout = endpoint.routingTimeoutMs.coerceIn(1000, 60000).toLong()
         val client = OkHttpClient.Builder()
             .connectTimeout(timeout, TimeUnit.MILLISECONDS)
@@ -64,16 +68,15 @@ class RelayNetworkClient {
                         EndpointConfiguration.joinUrlAndPath(url, endpoint.probeMethod)
                     else -> url
                 }
-                val candidateUrls = if (EndpointConfiguration.isLoopback8332Url(primaryTargetUrl)) {
-                    EndpointConfiguration.resolveLoopback8332OverrideCandidates(
-                        primaryUrl = primaryTargetUrl,
-                        overrideEnabled = true,
-                        overrideTargetUrl = "",
-                        autoFallbackHostBridge = true
-                    )
-                } else {
-                    listOf(primaryTargetUrl)
-                }
+                val candidateUrls = EndpointConfiguration.resolveOverrideAndJumperCandidates(
+                    primaryUrl = primaryTargetUrl,
+                    overrideEnabled = true,
+                    overrideTargetUrl = "",
+                    modifiedAddress = modifiedAddressOverride,
+                    jumperServerUrl = jumperServerUrlOverride,
+                    jumperOverrideEnabled = jumperServerUrlOverride.isNotBlank(),
+                    autoFallbackHostBridge = true
+                )
 
                 for (targetUrl in candidateUrls) {
                     val builder = Request.Builder().url(targetUrl)
@@ -86,7 +89,10 @@ class RelayNetworkClient {
                         customHeadersText = endpoint.customHeadersText,
                         isRpcEndpoint = endpoint.protocolType == "JSON_RPC",
                         includeMagicHeadersIfConfigured = true,
-                        forceLoopback8332OverrideHeaders = isLoopback8332
+                        forceLoopback8332OverrideHeaders = isLoopback8332,
+                        modifiedAddress = modifiedAddressOverride,
+                        jumperServerUrl = jumperServerUrlOverride,
+                        originalTargetUrl = primaryTargetUrl
                     )
                     resolvedHeaders.forEach { (key, value) -> builder.header(key, value) }
 

@@ -149,6 +149,8 @@ fun NodeScreen(
                     uiState = uiState,
                     onAutopilotAll = { viewModel.autopilotAllConnections(applyNodeSpecFromJson = false) },
                     onActivate8332Override = { viewModel.activateLocalhost8332Override() },
+                    onMoveToModifiedAddress = { viewModel.moveToModifiedAddress(it) },
+                    onMirrorAllToJumper = { viewModel.mirrorAllConnectionsToJumperServer(it, alsoEnableJumperRouting = true) },
                     onOpenJsonConfig = { viewModel.openJsonConfigDialog(true) },
                     onEmailConfig = onEmailConfig,
                     onOpenWalkthrough = onOpenWalkthrough
@@ -291,7 +293,9 @@ fun NodeScreen(
             onDismiss = { viewModel.openConnectionDialog(false) },
             onAddOrUpdateUser = viewModel::addOrUpdateRpcUser,
             onDeleteUser = viewModel::deleteRpcUser,
-            onSaveAndConnect = { host, port, user, pass, chain, autoAuth, hdrName, hdrVal, customHdrs, mode, userId, autoOverride, suBypass, override8332, target8332, bridge8332, headers8332 ->
+            onMoveToModifiedAddress = viewModel::moveToModifiedAddress,
+            onMirrorAllToJumper = { viewModel.mirrorAllConnectionsToJumperServer(it, alsoEnableJumperRouting = true) },
+            onSaveAndConnect = { host, port, user, pass, chain, autoAuth, hdrName, hdrVal, customHdrs, mode, userId, autoOverride, suBypass, override8332, target8332, bridge8332, headers8332, modifiedAddr, jumperUrl, jumperEnabled ->
                 viewModel.updateConnectionConfig(
                     hostUrl = host,
                     portText = port,
@@ -309,7 +313,10 @@ fun NodeScreen(
                     localhost8332OverrideEnabled = override8332,
                     localhost8332OverrideTargetUrl = target8332,
                     localhost8332AutoFallbackHostBridge = bridge8332,
-                    localhost8332ForceSuperuserHeaders = headers8332
+                    localhost8332ForceSuperuserHeaders = headers8332,
+                    modifiedServerAddress = modifiedAddr,
+                    jumperServerUrl = jumperUrl,
+                    jumperOverrideEnabled = jumperEnabled
                 )
             }
         )
@@ -462,12 +469,17 @@ private fun NodeHeroCard(
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        text = if (config.localhost8332OverrideEnabled && EndpointConfiguration.isLoopback8332Url(config.fullEndpointUrl())) {
+                    val endpointDisplay = when {
+                        config.jumperOverrideEnabled && config.jumperServerUrl.isNotBlank() ->
+                            "${config.fullEndpointUrl()} -> Jumper: ${config.primaryEffectiveEndpointUrl()}"
+                        config.modifiedServerAddress.isNotBlank() ->
+                            "${config.fullEndpointUrl()} -> Modified: ${config.primaryEffectiveEndpointUrl()}"
+                        config.localhost8332OverrideEnabled && EndpointConfiguration.isLoopback8332Url(config.fullEndpointUrl()) ->
                             "${config.fullEndpointUrl()} -> Override: ${config.primaryEffectiveEndpointUrl()}"
-                        } else {
-                            config.fullEndpointUrl()
-                        },
+                        else -> config.fullEndpointUrl()
+                    }
+                    Text(
+                        text = endpointDisplay,
                         style = MonoTextStyle,
                         color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
@@ -485,10 +497,15 @@ private fun AutopilotControlCard(
     uiState: NodeUiState,
     onAutopilotAll: () -> Unit,
     onActivate8332Override: () -> Unit,
+    onMoveToModifiedAddress: (String) -> Unit,
+    onMirrorAllToJumper: (String) -> Unit,
     onOpenJsonConfig: () -> Unit,
     onEmailConfig: () -> Unit,
     onOpenWalkthrough: () -> Unit
 ) {
+    var quickTargetInput by remember(uiState.config.modifiedServerAddress, uiState.config.jumperServerUrl) {
+        mutableStateOf(uiState.config.modifiedServerAddress.ifBlank { uiState.config.jumperServerUrl })
+    }
     val secrets = remember(uiState.config) { EndpointConfiguration.currentSecrets() }
     val authStatusLabel = when {
         uiState.isAutopilotRunning -> "Autopiloting…"
@@ -596,6 +613,46 @@ private fun AutopilotControlCard(
                         .testTag("autopilot_guide_link")
                 ) {
                     Text("Walkthrough")
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(
+                text = "Modified Address & Jumper Server",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            OutlinedTextField(
+                value = quickTargetInput,
+                onValueChange = { quickTargetInput = it },
+                label = { Text("Modified Address or Jumper Server URL (e.g. 10.0.2.2:8332)") },
+                singleLine = true,
+                textStyle = MonoTextStyle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("node_quick_target_input")
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onMoveToModifiedAddress(quickTargetInput) },
+                    enabled = quickTargetInput.isNotBlank() && !uiState.isAutopilotRunning,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("node_move_modified_button")
+                ) {
+                    Text("Move to Modified Address")
+                }
+                OutlinedButton(
+                    onClick = { onMirrorAllToJumper(quickTargetInput) },
+                    enabled = quickTargetInput.isNotBlank() && !uiState.isAutopilotRunning,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("node_mirror_jumper_button")
+                ) {
+                    Text("Clone All -> Jumper Server")
                 }
             }
         }

@@ -53,6 +53,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -81,6 +85,8 @@ fun RelaysScreen(
     onAutopilotSeedAndProbe: () -> Unit = { viewModel.autopilotSeedAndProbeAll() },
     modifier: Modifier = Modifier
 ) {
+    var jumperUrlInput by remember { mutableStateOf("") }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -166,6 +172,42 @@ fun RelaysScreen(
                                 Icon(Icons.Rounded.Add, contentDescription = "Add relay connector")
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("Add Relay / Webhook Connector")
+                            }
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Jumper Server Multi-Connection Mirror",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    OutlinedTextField(
+                                        value = jumperUrlInput,
+                                        onValueChange = { jumperUrlInput = it },
+                                        label = { Text("Jumper Server URL (clones all relays & custom connectors)") },
+                                        singleLine = true,
+                                        textStyle = MonoTextStyle,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("relays_jumper_url_input")
+                                    )
+                                    OutlinedButton(
+                                        onClick = { viewModel.mirrorAllConnectionsToJumperServer(jumperUrlInput) },
+                                        enabled = !uiState.isAutopilotRunning && jumperUrlInput.isNotBlank(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("relays_mirror_jumper_button")
+                                    ) {
+                                        Icon(Icons.Outlined.AutoMode, contentDescription = "Add all connections to Jumper server")
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Add All Connections to Jumper")
+                                    }
+                                }
                             }
                         }
                     }

@@ -290,6 +290,38 @@ class RelaysViewModel(
         }
     }
 
+    fun mirrorAllConnectionsToJumperServer(jumperUrlInput: String) {
+        viewModelScope.launch {
+            localState.update {
+                it.copy(
+                    isAutopilotRunning = true,
+                    autopilotFeedback = "Cloning all relay, webhook & custom connections to Jumper Server…"
+                )
+            }
+            runCatching {
+                LiveIntegrationsBootstrap.mirrorConnectionsToJumperServer(
+                    repository = repository,
+                    jumperBaseUrl = jumperUrlInput,
+                    context = appContext
+                )
+            }.onSuccess { result ->
+                localState.update {
+                    it.copy(
+                        isAutopilotRunning = false,
+                        autopilotFeedback = "Jumper Server (${result.jumperBaseUrl}) mirrored ${result.totalMirrored} connections (+${result.addedRelays} relays, ${result.updatedRelays} updated, +${result.addedCustomConnectors} custom)"
+                    )
+                }
+            }.onFailure { err ->
+                localState.update {
+                    it.copy(
+                        isAutopilotRunning = false,
+                        autopilotFeedback = "Jumper mirror error: ${err.message}"
+                    )
+                }
+            }
+        }
+    }
+
     class Factory(
         private val repository: CoreLensRepository,
         private val appContext: Context? = null

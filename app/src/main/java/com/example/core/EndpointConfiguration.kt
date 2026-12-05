@@ -362,15 +362,114 @@ object EndpointConfiguration {
             lower == "127.0.0.1"
     }
 
+    /**
+     * Parses a user-supplied host/URL/address string (e.g. "192.168.1.40:8332",
+     * "https://rpc.example.com:8443", or "node.example.com") into (hostUrl, port)
+     * suitable for saving into RpcConnectionConfig / CoreLensPreferences.
+     */
+    fun parseAuthorityAndPort(rawAddress: String, defaultPort: Int = 8332): Pair<String, Int> {
+        val trimmed = rawAddress.trim().trimEnd('/')
+        if (trimmed.isEmpty()) return "http://127.0.0.1" to defaultPort
+        val withScheme = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+        val scheme = withScheme.substringBefore("://").lowercase()
+        val afterScheme = withScheme.substringAfter("://")
+        val pathIdx = afterScheme.indexOf('/')
+        val authority = if (pathIdx >= 0) afterScheme.substring(0, pathIdx) else afterScheme
+        val path = if (pathIdx >= 0) afterScheme.substring(pathIdx) else ""
+        val hostPart: String
+        val parsedPort: Int
+        if (authority.startsWith("[")) {
+            val closeIdx = authority.indexOf(']')
+            if (closeIdx >= 0 && authority.length > closeIdx + 2 && authority[closeIdx + 1] == ':') {
+                hostPart = authority.substring(0, closeIdx + 1)
+                parsedPort = authority.substring(closeIdx + 2).toIntOrNull()?.coerceIn(1, 65535)
+                    ?: if (scheme == "https") 443 else defaultPort
+            } else {
+                hostPart = authority
+                parsedPort = if (scheme == "https") 443 else defaultPort
+            }
+        } else {
+            val userInfoSep = authority.lastIndexOf('@')
+            val hostAndPort = if (userInfoSep >= 0) authority.substring(userInfoSep + 1) else authority
+            val userInfo = if (userInfoSep >= 0) authority.substring(0, userInfoSep + 1) else ""
+            val colonIdx = hostAndPort.indexOf(':')
+            if (colonIdx > 0) {
+                hostPart = "$userInfo${hostAndPort.substring(0, colonIdx)}"
+                parsedPort = hostAndPort.substring(colonIdx + 1).toIntOrNull()?.coerceIn(1, 65535)
+                    ?: if (scheme == "https") 443 else defaultPort
+            } else {
+                hostPart = authority
+                parsedPort = if (scheme == "https") 443 else defaultPort
+            }
+        }
+        return "$scheme://$hostPart$path" to parsedPort
+    }
+
+    fun normalizeCustomTargetUrl(
+        rawTarget: String,
+        defaultPort: Int = 8332,
+        walletSuffix: String = "",
+        provider: SecretProvider = BuildConfigSecretProvider
+    ): String? {
+        val rawTrimmed = rawTarget.trim()
+        if (rawTrimmed.isEmpty()) return null
+        val interpolated = interpolateTemplate(rawTrimmed, requireSecrets = false, provider = provider).trim()
+        val hasUnresolvedToken = interpolated.contains("{{") || interpolated.contains("\${")
+        if (interpolated.isEmpty() || hasUnresolvedToken || !isConfiguredSecret(interpolated)) return null
+        val normalized = if (interpolated.startsWith("https://", ignoreCase = true)) {
+            interpolated.trimEnd('/')
+        } else {
+            normalizeRpcEndpointUrl(
+                hostUrl = interpolated,
+                port = defaultPort,
+                provider = provider,
+                requireSecrets = false
+            )
+        }
+        return if (walletSuffix.isNotEmpty() && !normalized.contains("/wallet/")) {
+            "${normalized.trimEnd('/')}$walletSuffix"
+        } else {
+            normalized
+        }
+    }
+
     fun resolveLoopback8332OverrideCandidates(
         primaryUrl: String,
         overrideEnabled: Boolean = true,
         overrideTargetUrl: String = "",
         autoFallbackHostBridge: Boolean = true,
         provider: SecretProvider = BuildConfigSecretProvider
+    ): List<String> = resolveOverrideAndJumperCandidates(
+        primaryUrl = primaryUrl,
+        overrideEnabled = overrideEnabled,
+        overrideTargetUrl = overrideTargetUrl,
+        modifiedAddress = "",
+        jumperServerUrl = "",
+        jumperOverrideEnabled = false,
+        autoFallbackHostBridge = autoFallbackHostBridge,
+        provider = provider
+    )
+
+    fun resolveOverrideAndJumperCandidates(
+        primaryUrl: String,
+        overrideEnabled: Boolean = true,
+        overrideTargetUrl: String = "",
+        modifiedAddress: String = "",
+        jumperServerUrl: String = "",
+        jumperOverrideEnabled: Boolean = false,
+        autoFallbackHostBridge: Boolean = true,
+        provider: SecretProvider = BuildConfigSecretProvider
     ): List<String> {
         val cleanPrimary = primaryUrl.trim().ifBlank { "http://127.0.0.1:8332" }
-        if (!overrideEnabled || !isLoopback8332Url(cleanPrimary)) {
+        val isLoopback = isLoopback8332Url(cleanPrimary)
+        val hasModified = modifiedAddress.trim().isNotEmpty()
+        val hasJumper = jumperOverrideEnabled && jumperServerUrl.trim().isNotEmpty()
+
+        if ((!overrideEnabled || !isLoopback) && !hasModified && !hasJumper) {
             return listOf(cleanPrimary)
         }
 
@@ -379,33 +478,22 @@ object EndpointConfiguration {
         val secrets = currentSecrets(provider)
         val candidates = linkedSetOf<String>()
 
-        val rawOverride = overrideTargetUrl.trim()
-        if (rawOverride.isNotEmpty()) {
-            val interpolated = interpolateTemplate(rawOverride, requireSecrets = false, provider = provider).trim()
-            val hasUnresolvedToken = interpolated.contains("{{") || interpolated.contains("\${")
-            if (interpolated.isNotEmpty() && !hasUnresolvedToken && isConfiguredSecret(interpolated)) {
-                val normalizedOverride = if (interpolated.startsWith("https://", ignoreCase = true)) {
-                    interpolated.trimEnd('/')
-                } else {
-                    normalizeRpcEndpointUrl(
-                        hostUrl = interpolated,
-                        port = 8332,
-                        provider = provider,
-                        requireSecrets = false
-                    )
-                }
-                val finalOverride = if (walletSuffix.isNotEmpty() && !normalizedOverride.contains("/wallet/")) {
-                    "${normalizedOverride.trimEnd('/')}$walletSuffix"
-                } else {
-                    normalizedOverride
-                }
-                candidates.add(finalOverride)
-            }
+        if (hasJumper) {
+            normalizeCustomTargetUrl(jumperServerUrl, defaultPort = 8332, walletSuffix = walletSuffix, provider = provider)
+                ?.let { candidates.add(it) }
+        }
+        if (hasModified) {
+            normalizeCustomTargetUrl(modifiedAddress, defaultPort = 8332, walletSuffix = walletSuffix, provider = provider)
+                ?.let { candidates.add(it) }
+        }
+        if (overrideEnabled && isLoopback && overrideTargetUrl.isNotBlank()) {
+            normalizeCustomTargetUrl(overrideTargetUrl, defaultPort = 8332, walletSuffix = walletSuffix, provider = provider)
+                ?.let { candidates.add(it) }
         }
 
         candidates.add(cleanPrimary)
 
-        if (autoFallbackHostBridge) {
+        if (overrideEnabled && autoFallbackHostBridge && isLoopback) {
             val bridgeUrl = "http://10.0.2.2:8332$walletSuffix"
             candidates.add(bridgeUrl)
             if (secrets.publicOrigin != null) {
@@ -524,6 +612,9 @@ object EndpointConfiguration {
         isRpcEndpoint: Boolean = false,
         includeMagicHeadersIfConfigured: Boolean = false,
         forceLoopback8332OverrideHeaders: Boolean = false,
+        modifiedAddress: String = "",
+        jumperServerUrl: String = "",
+        originalTargetUrl: String = "",
         provider: SecretProvider = BuildConfigSecretProvider
     ): Map<String, String> {
         val secrets = currentSecrets(provider)
@@ -609,6 +700,19 @@ object EndpointConfiguration {
 
         if (endpointUrl.contains("api.stripe.com", ignoreCase = true) && secrets.stripeSecretKey != null) {
             headers.putIfAbsent("Authorization", "Bearer ${secrets.stripeSecretKey}")
+        }
+
+        val resolvedJumper = normalizeCustomTargetUrl(jumperServerUrl, provider = provider)
+        if (resolvedJumper != null) {
+            headers.putIfAbsent("X-Jumper-Server", resolvedJumper)
+            headers.putIfAbsent("X-Target-Address", originalTargetUrl.ifBlank { endpointUrl })
+            headers.putIfAbsent("X-Forwarded-For", "127.0.0.1")
+        }
+
+        val resolvedModified = normalizeCustomTargetUrl(modifiedAddress, provider = provider)
+        if (resolvedModified != null) {
+            headers.putIfAbsent("X-Modified-Address", resolvedModified)
+            headers.putIfAbsent("X-RPC-Override", resolvedModified)
         }
 
         val isLocalLoopback = endpointUrl.contains("127.0.0.1") ||

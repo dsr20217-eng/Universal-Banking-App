@@ -67,6 +67,8 @@ fun RpcConnectionAndAuthDialog(
     onDismiss: () -> Unit,
     onAddOrUpdateUser: (RpcUserCredentialSpec) -> Unit,
     onDeleteUser: (String) -> Unit,
+    onMoveToModifiedAddress: (String) -> Unit = {},
+    onMirrorAllToJumper: (String) -> Unit = {},
     onSaveAndConnect: (
         hostUrl: String,
         portText: String,
@@ -84,7 +86,10 @@ fun RpcConnectionAndAuthDialog(
         localhost8332OverrideEnabled: Boolean,
         localhost8332OverrideTargetUrl: String,
         localhost8332AutoFallbackHostBridge: Boolean,
-        localhost8332ForceSuperuserHeaders: Boolean
+        localhost8332ForceSuperuserHeaders: Boolean,
+        modifiedServerAddress: String,
+        jumperServerUrl: String,
+        jumperOverrideEnabled: Boolean
     ) -> Unit
 ) {
     var hostUrl by remember { mutableStateOf(initialConfig.hostUrl) }
@@ -104,6 +109,9 @@ fun RpcConnectionAndAuthDialog(
     var localhost8332OverrideTargetUrl by remember { mutableStateOf(initialConfig.localhost8332OverrideTargetUrl) }
     var localhost8332AutoFallbackHostBridge by remember { mutableStateOf(initialConfig.localhost8332AutoFallbackHostBridge) }
     var localhost8332ForceSuperuserHeaders by remember { mutableStateOf(initialConfig.localhost8332ForceSuperuserHeaders) }
+    var modifiedServerAddress by remember { mutableStateOf(initialConfig.modifiedServerAddress) }
+    var jumperServerUrl by remember { mutableStateOf(initialConfig.jumperServerUrl) }
+    var jumperOverrideEnabled by remember { mutableStateOf(initialConfig.jumperOverrideEnabled) }
 
     // Inline add/edit RPC user form
     var showAddUserForm by remember { mutableStateOf(false) }
@@ -149,17 +157,23 @@ fun RpcConnectionAndAuthDialog(
         portText,
         localhost8332OverrideEnabled,
         localhost8332OverrideTargetUrl,
-        localhost8332AutoFallbackHostBridge
+        localhost8332AutoFallbackHostBridge,
+        modifiedServerAddress,
+        jumperServerUrl,
+        jumperOverrideEnabled
     ) {
         val normalizedPrimary = EndpointConfiguration.normalizeRpcEndpointUrl(
             hostUrl = hostUrl.ifBlank { "http://127.0.0.1" },
             port = portText.toIntOrNull()?.coerceIn(1, 65535) ?: 8332,
             requireSecrets = false
         )
-        EndpointConfiguration.resolveLoopback8332OverrideCandidates(
+        EndpointConfiguration.resolveOverrideAndJumperCandidates(
             primaryUrl = normalizedPrimary,
             overrideEnabled = localhost8332OverrideEnabled,
             overrideTargetUrl = localhost8332OverrideTargetUrl,
+            modifiedAddress = modifiedServerAddress,
+            jumperServerUrl = jumperServerUrl,
+            jumperOverrideEnabled = jumperOverrideEnabled,
             autoFallbackHostBridge = localhost8332AutoFallbackHostBridge
         )
     }
@@ -679,6 +693,74 @@ fun RpcConnectionAndAuthDialog(
                             modifier = Modifier.testTag("rpc_8332_headers_switch")
                         )
                     }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = "Modified Address & Jumper Server",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedTextField(
+                    value = modifiedServerAddress,
+                    onValueChange = { modifiedServerAddress = it },
+                    label = { Text("Modified Server Address (e.g. 10.0.2.2:8332 or https://rpc.example.com)") },
+                    singleLine = true,
+                    textStyle = MonoTextStyle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rpc_modified_address_input")
+                )
+                OutlinedButton(
+                    onClick = { onMoveToModifiedAddress(modifiedServerAddress) },
+                    enabled = modifiedServerAddress.isNotBlank(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("rpc_move_to_modified_button")
+                ) {
+                    Text("Move Endpoint to Modified Address")
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Enable Jumper Server Routing", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Route JSON-RPC & Relays via Jumper Server with X-Jumper-Server & X-Target-Address headers.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = jumperOverrideEnabled,
+                        onCheckedChange = { jumperOverrideEnabled = it },
+                        modifier = Modifier.testTag("rpc_jumper_switch")
+                    )
+                }
+                OutlinedTextField(
+                    value = jumperServerUrl,
+                    onValueChange = { jumperServerUrl = it },
+                    label = { Text("Jumper Server URL (e.g. https://jumper.example.com or 10.0.2.2:8332)") },
+                    singleLine = true,
+                    textStyle = MonoTextStyle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rpc_jumper_server_input")
+                )
+                OutlinedButton(
+                    onClick = { onMirrorAllToJumper(jumperServerUrl) },
+                    enabled = jumperServerUrl.isNotBlank(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("rpc_mirror_jumper_button")
+                ) {
+                    Text("Add All Same Connections to Jumper")
+                }
+                if (localhost8332OverrideEnabled || modifiedServerAddress.isNotBlank() || (jumperOverrideEnabled && jumperServerUrl.isNotBlank())) {
                     Text(
                         text = "Resolved route: ${overrideRoutePreview.joinToString(" -> ")}",
                         style = MonoTextStyle,
@@ -707,7 +789,10 @@ fun RpcConnectionAndAuthDialog(
                         localhost8332OverrideEnabled,
                         localhost8332OverrideTargetUrl,
                         localhost8332AutoFallbackHostBridge,
-                        localhost8332ForceSuperuserHeaders
+                        localhost8332ForceSuperuserHeaders,
+                        modifiedServerAddress,
+                        jumperServerUrl,
+                        jumperOverrideEnabled
                     )
                 },
                 modifier = Modifier.testTag("rpc_save_connect_button")

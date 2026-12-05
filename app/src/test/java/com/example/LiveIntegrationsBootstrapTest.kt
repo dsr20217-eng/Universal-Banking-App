@@ -6,6 +6,7 @@ import com.example.core.EnvironmentProfiles
 import com.example.core.LiveIntegrationsBootstrap
 import com.example.core.MagicProductionConfig
 import com.example.core.wallet.WalletNetwork
+import com.example.data.local.CustomConnectorEntity
 import com.example.data.local.RelayEndpointEntity
 import com.example.data.rpc.PlaidApiEnvironment
 import org.junit.Assert.assertEquals
@@ -121,4 +122,60 @@ class LiveIntegrationsBootstrapTest {
         )
         assertFalse(LiveIntegrationsBootstrap.isLegacyTestConnector(liveMainnetRelay))
     }
+
+    @Test
+    fun jumperMirroredRelaysAndCustomConnectors_preserveMetadataAndRespectFirestoreRules() {
+        val sourceRelay = RelayEndpointEntity(
+            id = 42L,
+            name = "Ethereum Mainnet Live RPC " + "X".repeat(120),
+            chainName = "Ethereum",
+            ticker = "ETH",
+            protocolType = "JSON_RPC",
+            endpointUrl = "https://ethereum-rpc.publicnode.com",
+            probeMethod = "eth_blockNumber",
+            probeParamsJson = "[]",
+            authHeaderName = "X-API-Key",
+            authHeaderValue = "{{RPC_ENDPOINT_API_KEY}}",
+            customHeadersText = "X-Custom: true\nX-Jumper-Server: https://old.example.com"
+        )
+        val mirroredRelay = LiveIntegrationsBootstrap.buildJumperMirroredRelay(
+            source = sourceRelay,
+            jumperBaseUrl = "https://jumper.example.com:8443/"
+        )
+        assertTrue(mirroredRelay.name.startsWith(LiveIntegrationsBootstrap.JUMPER_PREFIX))
+        assertTrue(mirroredRelay.name.length <= 120)
+        assertEquals("https://jumper.example.com:8443", mirroredRelay.endpointUrl)
+        assertEquals("JSON_RPC", mirroredRelay.protocolType)
+        assertTrue(mirroredRelay.customHeadersText.contains("X-Jumper-Server: https://jumper.example.com:8443"))
+        assertTrue(mirroredRelay.customHeadersText.contains("X-Target-Address: https://ethereum-rpc.publicnode.com"))
+        assertTrue(mirroredRelay.customHeadersText.contains("X-Forwarded-For: 127.0.0.1"))
+        assertTrue(mirroredRelay.customHeadersText.contains("X-Custom: true"))
+        assertFalse(mirroredRelay.customHeadersText.contains("https://old.example.com"))
+        assertTrue(LiveIntegrationsBootstrap.isJumperMirroredRelay(mirroredRelay))
+        assertEquals(
+            "https://ethereum-rpc.publicnode.com",
+            LiveIntegrationsBootstrap.extractTargetAddressHeader(mirroredRelay.customHeadersText)
+        )
+
+        val sourceCustom = CustomConnectorEntity(
+            id = 9L,
+            name = "Treasury Wallet Bridge",
+            connectorType = "WALLET",
+            endpointOrAddress = "https://wallet-bridge.example.com",
+            authHeaderName = "Authorization",
+            chainOrNetwork = "Bitcoin",
+            statusLabel = "Active"
+        )
+        val mirroredCustom = LiveIntegrationsBootstrap.buildJumperMirroredCustomConnector(
+            source = sourceCustom,
+            jumperBaseUrl = "10.0.2.2:8332"
+        )
+        assertEquals("[Jumper] Treasury Wallet Bridge", mirroredCustom.name)
+        assertEquals("WALLET", mirroredCustom.connectorType)
+        assertEquals("http://10.0.2.2:8332", mirroredCustom.endpointOrAddress)
+        assertTrue(mirroredCustom.statusLabel.startsWith("Jumper -> "))
+        assertTrue(mirroredCustom.statusLabel.length <= 80)
+        assertTrue(LiveIntegrationsBootstrap.isJumperMirroredCustomConnector(mirroredCustom))
+    }
 }
+

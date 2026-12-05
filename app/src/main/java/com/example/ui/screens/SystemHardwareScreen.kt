@@ -53,6 +53,8 @@ import com.example.core.DeviceSystemTelemetry
 import com.example.data.local.AutoSavedSettings
 import com.example.data.local.CoreLensPreferences
 import com.example.data.rpc.FtpAndSshClient
+import com.example.data.rpc.FtpBatchSyncResult
+import com.example.data.rpc.FtpServerTarget
 import com.example.data.rpc.FtpSyncResult
 import com.example.data.rpc.SshKeyAlgorithm
 import com.example.data.rpc.SshKeyGenerator
@@ -95,12 +97,23 @@ fun SystemHardwareScreen(
 
     var ftpHostInput by remember(settings.ftpHost) { mutableStateOf(settings.ftpHost) }
     var ftpPortInput by remember(settings.ftpPort) { mutableStateOf(settings.ftpPort.toString()) }
+    var jumperFtpHostInput by remember(settings.jumperFtpHost) { mutableStateOf(settings.jumperFtpHost) }
+    var jumperFtpPortInput by remember(settings.jumperFtpPort) { mutableStateOf(settings.jumperFtpPort.toString()) }
     var ftpUserInput by remember(settings.ftpUsername) { mutableStateOf(settings.ftpUsername) }
     var ftpPassInput by remember { mutableStateOf("") }
     var ftpRemotePathInput by remember(settings.ftpRemoteDir) { mutableStateOf(settings.ftpRemoteDir) }
     var ftpBusy by remember { mutableStateOf(false) }
     var ftpResult by remember { mutableStateOf<FtpSyncResult?>(null) }
+    var ftpBatchResult by remember { mutableStateOf<FtpBatchSyncResult?>(null) }
     var ftpError by remember { mutableStateOf<String?>(null) }
+    val localSyncFilesCount = remember(snapshot.capturedAtMillis, settings.lastAutoSavedSnapshotJson) {
+        ftpClient.collectAppSyncFiles(
+            context = context,
+            snapshotJson = settings.lastAutoSavedSnapshotJson,
+            diagnosticJson = DeviceSystemTelemetry.toDiagnosticJson(snapshot, activeEnvironmentId),
+            autopilotConfigJson = settings.customAutopilotJson
+        ).size
+    }
 
     var sshCommentInput by remember { mutableStateOf("corelens@device") }
     var sshKeypair by remember { mutableStateOf<SshKeypairResult?>(null) }
@@ -586,16 +599,44 @@ fun SystemHardwareScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = jumperFtpHostInput,
+                                onValueChange = { jumperFtpHostInput = it },
+                                label = { Text("Jumper FTP Host / IP (optional)") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(1.4f)
+                                    .testTag("ftp_jumper_host_input")
+                            )
+                            OutlinedTextField(
+                                value = jumperFtpPortInput,
+                                onValueChange = { jumperFtpPortInput = it },
+                                label = { Text("Port") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .weight(0.6f)
+                                    .testTag("ftp_jumper_port_input")
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
                                     ftpBusy = true
                                     ftpError = null
                                     val portNum = ftpPortInput.trim().toIntOrNull() ?: 21
+                                    val jumperPortNum = jumperFtpPortInput.trim().toIntOrNull() ?: 21
                                     val payload = settings.lastAutoSavedSnapshotJson.ifBlank {
                                         DeviceSystemTelemetry.toDiagnosticJson(snapshot, activeEnvironmentId)
                                     }
                                     scope.launch {
-                                        prefs.saveFtpSettings(ftpHostInput.trim(), portNum, ftpUserInput.trim(), ftpRemotePathInput.trim())
+                                        prefs.saveFtpSettings(
+                                            host = ftpHostInput.trim(),
+                                            port = portNum,
+                                            username = ftpUserInput.trim(),
+                                            remoteDir = ftpRemotePathInput.trim(),
+                                            jumperFtpHost = jumperFtpHostInput.trim(),
+                                            jumperFtpPort = jumperPortNum
+                                        )
                                         ftpClient.ftpListAndPullOrPush(
                                             host = ftpHostInput,
                                             port = portNum,
@@ -622,8 +663,16 @@ fun SystemHardwareScreen(
                                     ftpBusy = true
                                     ftpError = null
                                     val portNum = ftpPortInput.trim().toIntOrNull() ?: 21
+                                    val jumperPortNum = jumperFtpPortInput.trim().toIntOrNull() ?: 21
                                     scope.launch {
-                                        prefs.saveFtpSettings(ftpHostInput.trim(), portNum, ftpUserInput.trim(), ftpRemotePathInput.trim())
+                                        prefs.saveFtpSettings(
+                                            host = ftpHostInput.trim(),
+                                            port = portNum,
+                                            username = ftpUserInput.trim(),
+                                            remoteDir = ftpRemotePathInput.trim(),
+                                            jumperFtpHost = jumperFtpHostInput.trim(),
+                                            jumperFtpPort = jumperPortNum
+                                        )
                                         ftpClient.ftpListAndPullOrPush(
                                             host = ftpHostInput,
                                             port = portNum,
@@ -646,6 +695,129 @@ fun SystemHardwareScreen(
                                 Text("Autopilot FTP Pull")
                             }
                         }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(
+                            text = "Full App Directory Batch Sync ($localSyncFilesCount staged local files ready)",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    ftpBusy = true
+                                    ftpError = null
+                                    val portNum = ftpPortInput.trim().toIntOrNull() ?: 21
+                                    val jumperPortNum = jumperFtpPortInput.trim().toIntOrNull() ?: 21
+                                    val targets = buildList {
+                                        if (ftpHostInput.isNotBlank()) {
+                                            add(
+                                                FtpServerTarget(
+                                                    label = "Primary",
+                                                    host = ftpHostInput.trim(),
+                                                    port = portNum,
+                                                    username = ftpUserInput.trim(),
+                                                    password = ftpPassInput
+                                                )
+                                            )
+                                        }
+                                        if (jumperFtpHostInput.isNotBlank()) {
+                                            add(
+                                                FtpServerTarget(
+                                                    label = "Jumper",
+                                                    host = jumperFtpHostInput.trim(),
+                                                    port = jumperPortNum,
+                                                    username = ftpUserInput.trim(),
+                                                    password = ftpPassInput
+                                                )
+                                            )
+                                        }
+                                    }
+                                    scope.launch {
+                                        prefs.saveFtpSettings(
+                                            host = ftpHostInput.trim(),
+                                            port = portNum,
+                                            username = ftpUserInput.trim(),
+                                            remoteDir = ftpRemotePathInput.trim(),
+                                            jumperFtpHost = jumperFtpHostInput.trim(),
+                                            jumperFtpPort = jumperPortNum
+                                        )
+                                        ftpClient.ftpPushAllFilesToServers(
+                                            context = context,
+                                            targets = targets,
+                                            remoteBaseDir = ftpRemotePathInput,
+                                            snapshotJson = settings.lastAutoSavedSnapshotJson,
+                                            diagnosticJson = DeviceSystemTelemetry.toDiagnosticJson(snapshot, activeEnvironmentId),
+                                            autopilotConfigJson = settings.customAutopilotJson
+                                        ).onSuccess { res ->
+                                            ftpBusy = false
+                                            ftpBatchResult = res
+                                        }.onFailure { err ->
+                                            ftpBusy = false
+                                            ftpError = err.message ?: "Batch FTP push failed"
+                                        }
+                                    }
+                                },
+                                enabled = !ftpBusy && (ftpHostInput.isNotBlank() || jumperFtpHostInput.isNotBlank()),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("ftp_push_all_button")
+                            ) {
+                                Text("Push All Files -> Server + Jumper")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    ftpBusy = true
+                                    ftpError = null
+                                    val portNum = ftpPortInput.trim().toIntOrNull() ?: 21
+                                    val jumperPortNum = jumperFtpPortInput.trim().toIntOrNull() ?: 21
+                                    val target = if (ftpHostInput.isNotBlank()) {
+                                        FtpServerTarget(
+                                            label = "Primary",
+                                            host = ftpHostInput.trim(),
+                                            port = portNum,
+                                            username = ftpUserInput.trim(),
+                                            password = ftpPassInput
+                                        )
+                                    } else {
+                                        FtpServerTarget(
+                                            label = "Jumper",
+                                            host = jumperFtpHostInput.trim(),
+                                            port = jumperPortNum,
+                                            username = ftpUserInput.trim(),
+                                            password = ftpPassInput
+                                        )
+                                    }
+                                    scope.launch {
+                                        prefs.saveFtpSettings(
+                                            host = ftpHostInput.trim(),
+                                            port = portNum,
+                                            username = ftpUserInput.trim(),
+                                            remoteDir = ftpRemotePathInput.trim(),
+                                            jumperFtpHost = jumperFtpHostInput.trim(),
+                                            jumperFtpPort = jumperPortNum
+                                        )
+                                        ftpClient.ftpPullAllFiles(
+                                            context = context,
+                                            target = target,
+                                            remoteBaseDir = ftpRemotePathInput
+                                        ).onSuccess { res ->
+                                            ftpBusy = false
+                                            ftpBatchResult = res
+                                        }.onFailure { err ->
+                                            ftpBusy = false
+                                            ftpError = err.message ?: "Batch FTP pull failed"
+                                        }
+                                    }
+                                },
+                                enabled = !ftpBusy && (ftpHostInput.isNotBlank() || jumperFtpHostInput.isNotBlank()),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("ftp_pull_all_button")
+                            ) {
+                                Text("Pull All Files <- Server / Jumper")
+                            }
+                        }
                         ftpError?.let { err ->
                             Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         }
@@ -655,6 +827,14 @@ fun SystemHardwareScreen(
                                 value = "${res.serverGreeting}\n${res.payloadPreview}",
                                 testTag = "ftp_sync_result",
                                 maxLines = 6
+                            )
+                        }
+                        ftpBatchResult?.let { res ->
+                            CopyableMonoBlock(
+                                label = "FTP Batch Sync (${res.succeededCount}/${res.totalFilesAttempted} ok · ${res.totalBytesTransferred} B)",
+                                value = "Targets: ${res.targetsSummary}\nLocal Pull Dir: ${res.pulledLocalDir}\n${res.logSummary}",
+                                testTag = "ftp_batch_sync_result",
+                                maxLines = 10
                             )
                         }
                     }

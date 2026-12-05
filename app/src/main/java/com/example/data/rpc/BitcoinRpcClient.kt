@@ -189,9 +189,11 @@ class BitcoinRpcClient {
         val primaryUrl = config.fullEndpointUrl(requireSecrets = true)
         val candidates = config.resolvedEndpointCandidates(requireSecrets = true)
         val isLoopbackTarget = EndpointConfiguration.isLoopback8332Url(primaryUrl)
-        val overrideHeadersActive = config.localhost8332OverrideEnabled &&
+        val hasModifiedOrJumper = config.modifiedServerAddress.isNotBlank() ||
+            (config.jumperOverrideEnabled && config.jumperServerUrl.isNotBlank())
+        val overrideHeadersActive = (config.localhost8332OverrideEnabled &&
             config.localhost8332ForceSuperuserHeaders &&
-            isLoopbackTarget
+            isLoopbackTarget) || (config.localhost8332ForceSuperuserHeaders && hasModifiedOrJumper)
 
         val activeUser = config.activeUserSpec()
         val secretsSnapshot = EndpointConfiguration.currentSecrets()
@@ -239,7 +241,10 @@ class BitcoinRpcClient {
                     customHeadersText = config.customHeadersText,
                     isRpcEndpoint = true,
                     includeMagicHeadersIfConfigured = true,
-                    forceLoopback8332OverrideHeaders = overrideHeadersActive || EndpointConfiguration.isLoopback8332Url(endpointUrl)
+                    forceLoopback8332OverrideHeaders = overrideHeadersActive || EndpointConfiguration.isLoopback8332Url(endpointUrl),
+                    modifiedAddress = config.modifiedServerAddress,
+                    jumperServerUrl = if (config.jumperOverrideEnabled) config.jumperServerUrl else "",
+                    originalTargetUrl = primaryUrl
                 ).forEach { (header, value) ->
                     if (!(hasBasicAuth && header.equals("Authorization", ignoreCase = true))) {
                         reqBuilder.header(header, value)

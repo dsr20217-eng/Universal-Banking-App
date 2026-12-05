@@ -2165,7 +2165,10 @@ class WalletViewModel(
             localhost8332OverrideEnabled = settings.localhost8332OverrideEnabled,
             localhost8332OverrideTargetUrl = settings.localhost8332OverrideTargetUrl,
             localhost8332AutoFallbackHostBridge = settings.localhost8332AutoFallbackHostBridge,
-            localhost8332ForceSuperuserHeaders = settings.localhost8332ForceSuperuserHeaders
+            localhost8332ForceSuperuserHeaders = settings.localhost8332ForceSuperuserHeaders,
+            modifiedServerAddress = settings.modifiedServerAddress,
+            jumperServerUrl = settings.jumperServerUrl,
+            jumperOverrideEnabled = settings.jumperOverrideEnabled
         )
     }
 

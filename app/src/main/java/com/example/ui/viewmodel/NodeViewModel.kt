@@ -124,7 +124,10 @@ class NodeViewModel(
                         localhost8332OverrideEnabled = saved.localhost8332OverrideEnabled,
                         localhost8332OverrideTargetUrl = saved.localhost8332OverrideTargetUrl,
                         localhost8332AutoFallbackHostBridge = saved.localhost8332AutoFallbackHostBridge,
-                        localhost8332ForceSuperuserHeaders = saved.localhost8332ForceSuperuserHeaders
+                        localhost8332ForceSuperuserHeaders = saved.localhost8332ForceSuperuserHeaders,
+                        modifiedServerAddress = saved.modifiedServerAddress,
+                        jumperServerUrl = saved.jumperServerUrl,
+                        jumperOverrideEnabled = saved.jumperOverrideEnabled
                     )
                 )
                 _uiState.update {
@@ -150,7 +153,10 @@ class NodeViewModel(
                             localhost8332OverrideEnabled = saved.localhost8332OverrideEnabled,
                             localhost8332OverrideTargetUrl = saved.localhost8332OverrideTargetUrl,
                             localhost8332AutoFallbackHostBridge = saved.localhost8332AutoFallbackHostBridge,
-                            localhost8332ForceSuperuserHeaders = saved.localhost8332ForceSuperuserHeaders
+                            localhost8332ForceSuperuserHeaders = saved.localhost8332ForceSuperuserHeaders,
+                            modifiedServerAddress = saved.modifiedServerAddress,
+                            jumperServerUrl = saved.jumperServerUrl,
+                            jumperOverrideEnabled = saved.jumperOverrideEnabled
                         )
                     )
                 }
@@ -224,7 +230,10 @@ class NodeViewModel(
                     localhost8332OverrideEnabled = spec.localhost8332OverrideEnabled,
                     localhost8332OverrideTargetUrl = spec.localhost8332OverrideTargetUrl,
                     localhost8332AutoFallbackHostBridge = spec.localhost8332AutoFallbackHostBridge,
-                    localhost8332ForceSuperuserHeaders = spec.localhost8332ForceSuperuserHeaders
+                    localhost8332ForceSuperuserHeaders = spec.localhost8332ForceSuperuserHeaders,
+                    modifiedServerAddress = spec.modifiedServerAddress,
+                    jumperServerUrl = spec.jumperServerUrl,
+                    jumperOverrideEnabled = spec.jumperOverrideEnabled
                 ),
                 jsonConfigDraft = loaded.rawJson,
                 jsonConfigError = null,
@@ -251,7 +260,10 @@ class NodeViewModel(
                 localhost8332OverrideEnabled = spec.localhost8332OverrideEnabled,
                 localhost8332OverrideTargetUrl = spec.localhost8332OverrideTargetUrl,
                 localhost8332AutoFallbackHostBridge = spec.localhost8332AutoFallbackHostBridge,
-                localhost8332ForceSuperuserHeaders = spec.localhost8332ForceSuperuserHeaders
+                localhost8332ForceSuperuserHeaders = spec.localhost8332ForceSuperuserHeaders,
+                modifiedServerAddress = spec.modifiedServerAddress,
+                jumperServerUrl = spec.jumperServerUrl,
+                jumperOverrideEnabled = spec.jumperOverrideEnabled
             )
         }
     }
@@ -293,7 +305,10 @@ class NodeViewModel(
                     localhost8332OverrideEnabled = nodeSpec.localhost8332OverrideEnabled,
                     localhost8332OverrideTargetUrl = nodeSpec.localhost8332OverrideTargetUrl,
                     localhost8332AutoFallbackHostBridge = nodeSpec.localhost8332AutoFallbackHostBridge,
-                    localhost8332ForceSuperuserHeaders = nodeSpec.localhost8332ForceSuperuserHeaders
+                    localhost8332ForceSuperuserHeaders = nodeSpec.localhost8332ForceSuperuserHeaders,
+                    modifiedServerAddress = nodeSpec.modifiedServerAddress,
+                    jumperServerUrl = nodeSpec.jumperServerUrl,
+                    jumperOverrideEnabled = nodeSpec.jumperOverrideEnabled
                 )
                 _uiState.update {
                     it.copy(
@@ -331,7 +346,10 @@ class NodeViewModel(
                         localhost8332OverrideEnabled = nodeSpec.localhost8332OverrideEnabled,
                         localhost8332OverrideTargetUrl = nodeSpec.localhost8332OverrideTargetUrl,
                         localhost8332AutoFallbackHostBridge = nodeSpec.localhost8332AutoFallbackHostBridge,
-                        localhost8332ForceSuperuserHeaders = nodeSpec.localhost8332ForceSuperuserHeaders
+                        localhost8332ForceSuperuserHeaders = nodeSpec.localhost8332ForceSuperuserHeaders,
+                        modifiedServerAddress = nodeSpec.modifiedServerAddress,
+                        jumperServerUrl = nodeSpec.jumperServerUrl,
+                        jumperOverrideEnabled = nodeSpec.jumperOverrideEnabled
                     )
                     if (runAutopilot) {
                         autopilotAllConnections(applyNodeSpecFromJson = true)
@@ -465,7 +483,10 @@ class NodeViewModel(
         localhost8332OverrideEnabled: Boolean = _uiState.value.config.localhost8332OverrideEnabled,
         localhost8332OverrideTargetUrl: String = _uiState.value.config.localhost8332OverrideTargetUrl,
         localhost8332AutoFallbackHostBridge: Boolean = _uiState.value.config.localhost8332AutoFallbackHostBridge,
-        localhost8332ForceSuperuserHeaders: Boolean = _uiState.value.config.localhost8332ForceSuperuserHeaders
+        localhost8332ForceSuperuserHeaders: Boolean = _uiState.value.config.localhost8332ForceSuperuserHeaders,
+        modifiedServerAddress: String = _uiState.value.config.modifiedServerAddress,
+        jumperServerUrl: String = _uiState.value.config.jumperServerUrl,
+        jumperOverrideEnabled: Boolean = _uiState.value.config.jumperOverrideEnabled
     ) {
         val cleanHost = hostUrl.trim()
         val port = portText.toIntOrNull()?.coerceIn(1, 65535) ?: chain.rpcPort
@@ -474,6 +495,8 @@ class NodeViewModel(
         val cleanHeaderVal = authHeaderValue.trim()
         val cleanCustomHeaders = customHeadersText.trim()
         val cleanOverrideTarget = localhost8332OverrideTargetUrl.trim()
+        val cleanModifiedAddr = modifiedServerAddress.trim()
+        val cleanJumperUrl = jumperServerUrl.trim()
 
         val current = _uiState.value
         val updatedUsers = if (authMode == RpcCredentialMode.CUSTOM && cleanUser.isNotBlank()) {
@@ -508,7 +531,10 @@ class NodeViewModel(
             localhost8332OverrideEnabled = localhost8332OverrideEnabled,
             localhost8332OverrideTargetUrl = cleanOverrideTarget,
             localhost8332AutoFallbackHostBridge = localhost8332AutoFallbackHostBridge,
-            localhost8332ForceSuperuserHeaders = localhost8332ForceSuperuserHeaders
+            localhost8332ForceSuperuserHeaders = localhost8332ForceSuperuserHeaders,
+            modifiedServerAddress = cleanModifiedAddr,
+            jumperServerUrl = cleanJumperUrl,
+            jumperOverrideEnabled = jumperOverrideEnabled
         )
         val syncedAutopilot = AutopilotConfigManager.withUpdatedNodeRpcAndUsers(
             current.autopilotConfig,
@@ -538,7 +564,10 @@ class NodeViewModel(
                     localhost8332OverrideEnabled = localhost8332OverrideEnabled,
                     localhost8332OverrideTargetUrl = cleanOverrideTarget,
                     localhost8332AutoFallbackHostBridge = localhost8332AutoFallbackHostBridge,
-                    localhost8332ForceSuperuserHeaders = localhost8332ForceSuperuserHeaders
+                    localhost8332ForceSuperuserHeaders = localhost8332ForceSuperuserHeaders,
+                    modifiedServerAddress = cleanModifiedAddr,
+                    jumperServerUrl = cleanJumperUrl,
+                    jumperOverrideEnabled = jumperOverrideEnabled
                 ),
                 showConnectionDialog = false,
                 autopilotStatusMessage = "Saved ${authMode.label} RPC endpoint $cleanHost:$port (${chain.displayName})."
@@ -562,7 +591,10 @@ class NodeViewModel(
                 localhost8332OverrideEnabled = localhost8332OverrideEnabled,
                 localhost8332OverrideTargetUrl = cleanOverrideTarget,
                 localhost8332AutoFallbackHostBridge = localhost8332AutoFallbackHostBridge,
-                localhost8332ForceSuperuserHeaders = localhost8332ForceSuperuserHeaders
+                localhost8332ForceSuperuserHeaders = localhost8332ForceSuperuserHeaders,
+                modifiedServerAddress = cleanModifiedAddr,
+                jumperServerUrl = cleanJumperUrl,
+                jumperOverrideEnabled = jumperOverrideEnabled
             )
             preferences?.saveCustomAutopilotJson(syncedAutopilot.rawJson)
         }
@@ -598,11 +630,138 @@ class NodeViewModel(
             localhost8332OverrideEnabled = true,
             localhost8332OverrideTargetUrl = resolvedTarget,
             localhost8332AutoFallbackHostBridge = true,
-            localhost8332ForceSuperuserHeaders = true
+            localhost8332ForceSuperuserHeaders = true,
+            modifiedServerAddress = cfg.modifiedServerAddress,
+            jumperServerUrl = cfg.jumperServerUrl,
+            jumperOverrideEnabled = cfg.jumperOverrideEnabled
         )
         _uiState.update { state ->
             val route = state.config.resolvedEndpointCandidates().joinToString(" -> ")
-            state.copy(autopilotStatusMessage = "127.0.0.1:8332 Override Armed ($route)")
+            state.copy(autopilotStatusMessage = "Full Override Armed ($route)")
+        }
+    }
+
+    fun moveToModifiedAddress(rawModifiedAddress: String) {
+        val cleanInput = rawModifiedAddress.trim()
+        if (cleanInput.isEmpty()) {
+            _uiState.update {
+                it.copy(autopilotStatusMessage = "Enter a Modified Server Address (e.g. 10.0.2.2:8332 or https://rpc.example.com) first.")
+            }
+            return
+        }
+        val interpolated = EndpointConfiguration.interpolateTemplate(cleanInput, requireSecrets = false)
+        val (parsedHost, parsedPort) = EndpointConfiguration.parseAuthorityAndPort(interpolated, defaultPort = _uiState.value.config.port)
+        val cfg = _uiState.value.config
+        val secrets = EndpointConfiguration.currentSecrets()
+        val hasSuperuser = secrets.rpcSuperuser != null || secrets.rpcSuperuserPassword != null || secrets.apiSecret != null
+
+        updateConnectionConfig(
+            hostUrl = parsedHost,
+            portText = parsedPort.toString(),
+            username = cfg.username,
+            password = cfg.password,
+            chain = cfg.chain,
+            autopilotAutoAuth = true,
+            authHeaderName = cfg.authHeaderName,
+            authHeaderValue = cfg.authHeaderValue,
+            customHeadersText = cfg.customHeadersText,
+            authMode = if (hasSuperuser) RpcCredentialMode.SUPERUSER else RpcCredentialMode.AUTOPILOT,
+            selectedUserId = if (hasSuperuser) "superuser_admin" else cfg.selectedUserId,
+            autopilotOverride = true,
+            superuserBypass = hasSuperuser || cfg.superuserBypass,
+            localhost8332OverrideEnabled = true,
+            localhost8332OverrideTargetUrl = interpolated,
+            localhost8332AutoFallbackHostBridge = true,
+            localhost8332ForceSuperuserHeaders = true,
+            modifiedServerAddress = interpolated,
+            jumperServerUrl = cfg.jumperServerUrl,
+            jumperOverrideEnabled = cfg.jumperOverrideEnabled
+        )
+        _uiState.update { state ->
+            state.copy(autopilotStatusMessage = "Moved active RPC to Modified Address: $parsedHost:$parsedPort")
+        }
+    }
+
+    fun mirrorAllConnectionsToJumperServer(
+        rawJumperUrl: String,
+        alsoEnableJumperRouting: Boolean = true
+    ) {
+        val cleanInput = rawJumperUrl.trim()
+        val cfg = _uiState.value.config
+        val effectiveJumper = EndpointConfiguration.normalizeCustomTargetUrl(
+            cleanInput.ifBlank { cfg.jumperServerUrl }
+        )
+        if (effectiveJumper.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(autopilotStatusMessage = "Enter a Jumper Server URL (e.g. https://jumper.example.com or 10.0.2.2:8332).")
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isAutopilotRunning = true,
+                    autopilotStatusMessage = "Cloning all relay, API, wallet & webhook connections to Jumper Server $effectiveJumper…"
+                )
+            }
+            if (alsoEnableJumperRouting) {
+                updateConnectionConfig(
+                    hostUrl = cfg.hostUrl,
+                    portText = cfg.port.toString(),
+                    username = cfg.username,
+                    password = cfg.password,
+                    chain = cfg.chain,
+                    autopilotAutoAuth = true,
+                    authHeaderName = cfg.authHeaderName,
+                    authHeaderValue = cfg.authHeaderValue,
+                    customHeadersText = cfg.customHeadersText,
+                    authMode = cfg.authMode,
+                    selectedUserId = cfg.selectedUserId,
+                    autopilotOverride = true,
+                    superuserBypass = cfg.superuserBypass,
+                    localhost8332OverrideEnabled = true,
+                    localhost8332OverrideTargetUrl = cfg.localhost8332OverrideTargetUrl,
+                    localhost8332AutoFallbackHostBridge = true,
+                    localhost8332ForceSuperuserHeaders = true,
+                    modifiedServerAddress = cfg.modifiedServerAddress,
+                    jumperServerUrl = effectiveJumper,
+                    jumperOverrideEnabled = true
+                )
+            }
+
+            val repo = repository
+            if (repo == null) {
+                _uiState.update {
+                    it.copy(
+                        isAutopilotRunning = false,
+                        autopilotStatusMessage = "Jumper Server route $effectiveJumper armed for Node RPC."
+                    )
+                }
+                return@launch
+            }
+
+            runCatching {
+                LiveIntegrationsBootstrap.mirrorConnectionsToJumperServer(
+                    repository = repo,
+                    jumperBaseUrl = effectiveJumper,
+                    context = appContext
+                )
+            }.onSuccess { result ->
+                _uiState.update {
+                    it.copy(
+                        isAutopilotRunning = false,
+                        autopilotStatusMessage = "Mirrored ${result.totalMirrored} connections to Jumper ${result.jumperBaseUrl} (+${result.addedRelays} relays, ${result.updatedRelays} updated, +${result.addedCustomConnectors} custom)."
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isAutopilotRunning = false,
+                        autopilotStatusMessage = "Jumper mirror failed: ${err.message}"
+                    )
+                }
+            }
         }
     }
 
@@ -636,7 +795,10 @@ class NodeViewModel(
                 localhost8332OverrideEnabled = nodeSpec.localhost8332OverrideEnabled,
                 localhost8332OverrideTargetUrl = nodeSpec.localhost8332OverrideTargetUrl,
                 localhost8332AutoFallbackHostBridge = nodeSpec.localhost8332AutoFallbackHostBridge,
-                localhost8332ForceSuperuserHeaders = nodeSpec.localhost8332ForceSuperuserHeaders
+                localhost8332ForceSuperuserHeaders = nodeSpec.localhost8332ForceSuperuserHeaders,
+                modifiedServerAddress = nodeSpec.modifiedServerAddress,
+                jumperServerUrl = nodeSpec.jumperServerUrl,
+                jumperOverrideEnabled = nodeSpec.jumperOverrideEnabled
             )
         } else {
             val (secretUser, secretPass) = if (currentState.config.autopilotAutoAuth) {
@@ -686,7 +848,10 @@ class NodeViewModel(
                     localhost8332OverrideEnabled = effectiveRpcConfig.localhost8332OverrideEnabled,
                     localhost8332OverrideTargetUrl = effectiveRpcConfig.localhost8332OverrideTargetUrl,
                     localhost8332AutoFallbackHostBridge = effectiveRpcConfig.localhost8332AutoFallbackHostBridge,
-                    localhost8332ForceSuperuserHeaders = effectiveRpcConfig.localhost8332ForceSuperuserHeaders
+                    localhost8332ForceSuperuserHeaders = effectiveRpcConfig.localhost8332ForceSuperuserHeaders,
+                    modifiedServerAddress = effectiveRpcConfig.modifiedServerAddress,
+                    jumperServerUrl = effectiveRpcConfig.jumperServerUrl,
+                    jumperOverrideEnabled = effectiveRpcConfig.jumperOverrideEnabled
                 )
             }
 

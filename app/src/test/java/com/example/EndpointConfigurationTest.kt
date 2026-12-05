@@ -318,4 +318,75 @@ class EndpointConfigurationTest {
         assertEquals("Bearer su_8332_secret", forcedHeaders["Authorization"])
         assertEquals("rpc_key_8332", forcedHeaders["X-API-Key"])
     }
+
+    @Test
+    fun parseAuthorityAndPort_handlesSchemesPortsAndIpv6() {
+        assertEquals("http://10.0.2.2" to 8332, EndpointConfiguration.parseAuthorityAndPort("10.0.2.2:8332", 8332))
+        assertEquals("https://rpc.example.com" to 8443, EndpointConfiguration.parseAuthorityAndPort("https://rpc.example.com:8443/", 8332))
+        assertEquals("https://node.example.com" to 443, EndpointConfiguration.parseAuthorityAndPort("https://node.example.com", 8332))
+        assertEquals("http://[::1]" to 8332, EndpointConfiguration.parseAuthorityAndPort("[::1]:8332", 8332))
+    }
+
+    @Test
+    fun resolveOverrideAndJumperCandidates_prioritizesJumperAndModifiedAddressAndInjectsHeaders() {
+        val originProvider = object : EndpointConfiguration.SecretProvider {
+            override fun readRawSecrets(): EndpointSecrets = EndpointSecrets(
+                publicOrigin = "https://gateway.example.com",
+                rpcEndpointApiKey = "rpc_key_jumper",
+                apiSecret = "su_jumper_secret"
+            )
+        }
+
+        val multiHop = EndpointConfiguration.resolveOverrideAndJumperCandidates(
+            primaryUrl = "http://127.0.0.1:8332/wallet/ops",
+            overrideEnabled = true,
+            overrideTargetUrl = "https://direct-override.example.com",
+            modifiedAddress = "192.168.1.55:8332",
+            jumperServerUrl = "https://jumper.example.com:8443",
+            jumperOverrideEnabled = true,
+            autoFallbackHostBridge = true,
+            provider = originProvider
+        )
+        assertEquals("https://jumper.example.com:8443/wallet/ops", multiHop[0])
+        assertEquals("http://192.168.1.55:8332/wallet/ops", multiHop[1])
+        assertEquals("https://direct-override.example.com/wallet/ops", multiHop[2])
+        assertEquals("http://127.0.0.1:8332/wallet/ops", multiHop[3])
+        assertTrue(multiHop.contains("http://10.0.2.2:8332/wallet/ops"))
+        assertTrue(multiHop.contains("https://gateway.example.com/wallet/ops"))
+
+        // Jumper/Modified routes apply even when primary is non-loopback
+        val nonLoopbackModified = EndpointConfiguration.resolveOverrideAndJumperCandidates(
+            primaryUrl = "https://ethereum-rpc.publicnode.com",
+            overrideEnabled = false,
+            modifiedAddress = "https://modified-eth.example.com",
+            jumperServerUrl = "https://jumper.example.com",
+            jumperOverrideEnabled = true,
+            autoFallbackHostBridge = false,
+            provider = originProvider
+        )
+        assertEquals(
+            listOf(
+                "https://jumper.example.com",
+                "https://modified-eth.example.com",
+                "https://ethereum-rpc.publicnode.com"
+            ),
+            nonLoopbackModified
+        )
+
+        val jumperHeaders = EndpointConfiguration.resolveEndpointHeaders(
+            endpointUrl = "https://jumper.example.com",
+            isRpcEndpoint = true,
+            forceLoopback8332OverrideHeaders = true,
+            modifiedAddress = "http://192.168.1.55:8332",
+            jumperServerUrl = "https://jumper.example.com",
+            originalTargetUrl = "http://127.0.0.1:8332",
+            provider = originProvider
+        )
+        assertEquals("https://jumper.example.com", jumperHeaders["X-Jumper-Server"])
+        assertEquals("http://127.0.0.1:8332", jumperHeaders["X-Target-Address"])
+        assertEquals("127.0.0.1", jumperHeaders["X-Forwarded-For"])
+        assertEquals("http://192.168.1.55:8332", jumperHeaders["X-Modified-Address"])
+        assertEquals("http://192.168.1.55:8332", jumperHeaders["X-RPC-Override"])
+    }
 }
+

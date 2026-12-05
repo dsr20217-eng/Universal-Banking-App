@@ -25,7 +25,10 @@ data class RpcConnectionConfig(
     val localhost8332OverrideEnabled: Boolean = true,
     val localhost8332OverrideTargetUrl: String = "",
     val localhost8332AutoFallbackHostBridge: Boolean = true,
-    val localhost8332ForceSuperuserHeaders: Boolean = true
+    val localhost8332ForceSuperuserHeaders: Boolean = true,
+    val modifiedServerAddress: String = "",
+    val jumperServerUrl: String = "",
+    val jumperOverrideEnabled: Boolean = false
 ) {
     fun activeUserSpec(): RpcUserCredentialSpec? =
         rpcUsers.firstOrNull { it.id == selectedUserId }
@@ -46,10 +49,13 @@ data class RpcConnectionConfig(
     }
 
     fun resolvedEndpointCandidates(requireSecrets: Boolean = false): List<String> =
-        EndpointConfiguration.resolveLoopback8332OverrideCandidates(
+        EndpointConfiguration.resolveOverrideAndJumperCandidates(
             primaryUrl = fullEndpointUrl(requireSecrets = requireSecrets),
             overrideEnabled = localhost8332OverrideEnabled,
             overrideTargetUrl = localhost8332OverrideTargetUrl,
+            modifiedAddress = modifiedServerAddress,
+            jumperServerUrl = jumperServerUrl,
+            jumperOverrideEnabled = jumperOverrideEnabled,
             autoFallbackHostBridge = localhost8332AutoFallbackHostBridge
         )
 

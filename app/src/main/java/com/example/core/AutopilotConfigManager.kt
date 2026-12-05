@@ -44,7 +44,10 @@ data class AutopilotNodeSpec(
     val localhost8332OverrideEnabled: Boolean = true,
     val localhost8332OverrideTargetUrl: String = "",
     val localhost8332AutoFallbackHostBridge: Boolean = true,
-    val localhost8332ForceSuperuserHeaders: Boolean = true
+    val localhost8332ForceSuperuserHeaders: Boolean = true,
+    val modifiedServerAddress: String = "",
+    val jumperServerUrl: String = "",
+    val jumperOverrideEnabled: Boolean = false
 )
 
 data class AutopilotRpcConfig(
@@ -128,7 +131,10 @@ object AutopilotConfigManager {
             localhost8332OverrideEnabled = nodeObj?.bool("localhost8332OverrideEnabled") ?: true,
             localhost8332OverrideTargetUrl = nodeObj?.str("localhost8332OverrideTargetUrl") ?: "",
             localhost8332AutoFallbackHostBridge = nodeObj?.bool("localhost8332AutoFallbackHostBridge") ?: true,
-            localhost8332ForceSuperuserHeaders = nodeObj?.bool("localhost8332ForceSuperuserHeaders") ?: true
+            localhost8332ForceSuperuserHeaders = nodeObj?.bool("localhost8332ForceSuperuserHeaders") ?: true,
+            modifiedServerAddress = nodeObj?.str("modifiedServerAddress") ?: "",
+            jumperServerUrl = nodeObj?.str("jumperServerUrl") ?: "",
+            jumperOverrideEnabled = nodeObj?.bool("jumperOverrideEnabled") ?: false
         )
 
         val parsedUsers = parsed.arr("rpcUsers").mapIndexedNotNull { i, item ->
@@ -226,6 +232,17 @@ object AutopilotConfigManager {
                 }
                 put("localhost8332AutoFallbackHostBridge", JsonNode.Bool(nodeRpc.localhost8332AutoFallbackHostBridge))
                 put("localhost8332ForceSuperuserHeaders", JsonNode.Bool(nodeRpc.localhost8332ForceSuperuserHeaders))
+                if (nodeRpc.modifiedServerAddress.isNotBlank()) {
+                    put("modifiedServerAddress", JsonNode.Str(nodeRpc.modifiedServerAddress))
+                } else {
+                    remove("modifiedServerAddress")
+                }
+                if (nodeRpc.jumperServerUrl.isNotBlank()) {
+                    put("jumperServerUrl", JsonNode.Str(nodeRpc.jumperServerUrl))
+                } else {
+                    remove("jumperServerUrl")
+                }
+                put("jumperOverrideEnabled", JsonNode.Bool(nodeRpc.jumperOverrideEnabled))
                 if (nodeRpc.authHeaderName.isNotBlank()) {
                     put("authHeaderName", JsonNode.Str(nodeRpc.authHeaderName))
                 } else {
@@ -358,6 +375,9 @@ object AutopilotConfigManager {
             appendLine("Endpoint: ${EndpointConfiguration.normalizeRpcEndpointUrl(activeHostUrl, activePort, requireSecrets = false)}")
             appendLine("Chain ID: $activeChainId | Auth Mode: ${config.nodeRpc.authMode.id} | Autopilot Auth: $autopilotAutoAuth | Autopilot Override: ${config.nodeRpc.autopilotOverride} | Superuser Bypass: ${config.nodeRpc.superuserBypass}")
             appendLine("127.0.0.1:8332 Override: enabled=${config.nodeRpc.localhost8332OverrideEnabled} | autoBridge=${config.nodeRpc.localhost8332AutoFallbackHostBridge} | forceHeaders=${config.nodeRpc.localhost8332ForceSuperuserHeaders} | target=${config.nodeRpc.localhost8332OverrideTargetUrl.ifBlank { "<auto-cascade>" }}")
+            if (config.nodeRpc.modifiedServerAddress.isNotBlank() || config.nodeRpc.jumperServerUrl.isNotBlank()) {
+                appendLine("Modified/Jumper Routing: modified=${config.nodeRpc.modifiedServerAddress.ifBlank { "<none>" }} | jumperEnabled=${config.nodeRpc.jumperOverrideEnabled} | jumper=${config.nodeRpc.jumperServerUrl.ifBlank { "<none>" }}")
+            }
             if (customAuthHeaderName.isNotBlank()) {
                 appendLine("Custom Auth Header: $customAuthHeaderName: ${redactSecretValueForExport(customAuthHeaderValue)}")
             }

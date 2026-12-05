@@ -2,6 +2,7 @@ package com.example.core
 
 import android.content.Context
 import com.example.data.local.CoreLensRepository
+import com.example.data.local.CustomConnectorEntity
 import com.example.data.local.RelayEndpointEntity
 
 data class SecretBindingStatus(
@@ -53,6 +54,15 @@ data class LiveBootstrapResult(
     val totalActiveConnectors: Int,
     val configuredSecretCount: Int,
     val totalSecretCount: Int
+)
+
+data class JumperMirrorResult(
+    val jumperBaseUrl: String,
+    val addedRelays: Int,
+    val updatedRelays: Int,
+    val addedCustomConnectors: Int,
+    val updatedCustomConnectors: Int,
+    val totalMirrored: Int
 )
 
 /**
@@ -596,6 +606,176 @@ object LiveIntegrationsBootstrap {
             totalActiveConnectors = repository.getRelaysSnapshot().size,
             configuredSecretCount = bindings.count { it.isConfigured },
             totalSecretCount = bindings.size
+        )
+    }
+
+    const val JUMPER_PREFIX = "[Jumper] "
+
+    fun normalizeJumperBaseUrl(
+        rawJumperUrl: String,
+        provider: EndpointConfiguration.SecretProvider? = null
+    ): String {
+        val resolved = if (provider != null) {
+            EndpointConfiguration.normalizeCustomTargetUrl(rawJumperUrl, defaultPort = 8332, provider = provider)
+        } else {
+            EndpointConfiguration.normalizeCustomTargetUrl(rawJumperUrl, defaultPort = 8332)
+        }
+        return (resolved ?: rawJumperUrl.trim()).trimEnd('/').take(500)
+    }
+
+    fun isJumperMirroredRelay(entity: RelayEndpointEntity): Boolean =
+        entity.name.startsWith(JUMPER_PREFIX) ||
+            entity.customHeadersText.lines().any { it.trim().startsWith("X-Jumper-Server:", ignoreCase = true) }
+
+    fun isJumperMirroredCustomConnector(entity: CustomConnectorEntity): Boolean =
+        entity.name.startsWith(JUMPER_PREFIX) ||
+            entity.statusLabel.startsWith("Jumper ->", ignoreCase = true)
+
+    fun extractTargetAddressHeader(customHeadersText: String): String? =
+        customHeadersText.lines()
+            .firstOrNull { it.trim().startsWith("X-Target-Address:", ignoreCase = true) }
+            ?.substringAfter(':')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+
+    fun buildJumperMirroredRelay(
+        source: RelayEndpointEntity,
+        jumperBaseUrl: String,
+        existingId: Long = 0L
+    ): RelayEndpointEntity {
+        val cleanJumper = normalizeJumperBaseUrl(jumperBaseUrl)
+        val mergedHeaders = buildList {
+            add("X-Jumper-Server: $cleanJumper")
+            add("X-Target-Address: ${source.endpointUrl}")
+            add("X-Forwarded-For: 127.0.0.1")
+            source.customHeadersText.lines()
+                .map { it.trim() }
+                .filter {
+                    it.isNotEmpty() &&
+                        !it.startsWith("X-Jumper-Server:", ignoreCase = true) &&
+                        !it.startsWith("X-Target-Address:", ignoreCase = true) &&
+                        !it.startsWith("X-Forwarded-For:", ignoreCase = true)
+                }
+                .forEach { add(it) }
+        }.joinToString("\n")
+
+        val cleanName = if (source.name.startsWith(JUMPER_PREFIX)) {
+            source.name
+        } else {
+            "$JUMPER_PREFIX${source.name}"
+        }.take(120)
+
+        val validProtocol = when (source.protocolType) {
+            "JSON_RPC", "REST_GET", "REST_POST", "WEBHOOK" -> source.protocolType
+            else -> "JSON_RPC"
+        }
+
+        return source.copy(
+            id = existingId,
+            name = cleanName,
+            chainName = source.chainName.ifBlank { "Multi-Chain" }.take(64),
+            ticker = source.ticker.ifBlank { "JMP" }.take(16),
+            protocolType = validProtocol,
+            endpointUrl = cleanJumper,
+            probeMethod = source.probeMethod.ifBlank { "GET /" }.take(120),
+            customHeadersText = mergedHeaders,
+            lastStatus = "Jumper Ready",
+            updatedAt = System.currentTimeMillis()
+        )
+    }
+
+    fun buildJumperMirroredCustomConnector(
+        source: CustomConnectorEntity,
+        jumperBaseUrl: String,
+        existingId: Long = 0L
+    ): CustomConnectorEntity {
+        val cleanJumper = normalizeJumperBaseUrl(jumperBaseUrl)
+        val cleanName = if (source.name.startsWith(JUMPER_PREFIX)) {
+            source.name
+        } else {
+            "$JUMPER_PREFIX${source.name}"
+        }.take(120)
+        val validType = when (source.connectorType) {
+            "WALLET", "WEBHOOK", "RPC_SERVER", "DAPP", "API_SERVICE" -> source.connectorType
+            else -> "API_SERVICE"
+        }
+        return source.copy(
+            id = existingId,
+            name = cleanName,
+            connectorType = validType,
+            endpointOrAddress = cleanJumper,
+            authHeaderName = source.authHeaderName.take(80),
+            chainOrNetwork = source.chainOrNetwork.ifBlank { "Multi-Chain" }.take(64),
+            statusLabel = "Jumper -> ${source.endpointOrAddress}".take(80),
+            updatedAt = System.currentTimeMillis()
+        )
+    }
+
+    suspend fun mirrorConnectionsToJumperServer(
+        repository: CoreLensRepository,
+        jumperBaseUrl: String,
+        context: Context? = null
+    ): JumperMirrorResult {
+        val cleanJumper = normalizeJumperBaseUrl(jumperBaseUrl)
+        require(cleanJumper.startsWith("http://", true) || cleanJumper.startsWith("https://", true)) {
+            "Enter a valid Jumper Server URL (e.g. https://jumper.example.com or 10.0.2.2:8332)."
+        }
+
+        // Ensure standard production connectors exist before mirroring
+        if (repository.getRelaysSnapshot().none { !isJumperMirroredRelay(it) }) {
+            bootstrapIntoRepository(repository, context)
+        }
+
+        val allRelays = repository.getRelaysSnapshot()
+        val sourceRelays = allRelays.filter { !isJumperMirroredRelay(it) && !isLegacyTestConnector(it) }
+        val existingJumperRelays = allRelays.filter { isJumperMirroredRelay(it) }
+
+        var addedRelays = 0
+        var updatedRelays = 0
+        for (source in sourceRelays) {
+            val expectedName = "$JUMPER_PREFIX${source.name}".take(120)
+            val existingMatch = existingJumperRelays.firstOrNull { existing ->
+                val targetHeader = extractTargetAddressHeader(existing.customHeadersText)
+                (targetHeader != null && targetHeader.equals(source.endpointUrl, ignoreCase = true) &&
+                    existing.probeMethod.equals(source.probeMethod, ignoreCase = true)) ||
+                    existing.name.equals(expectedName, ignoreCase = true)
+            }
+            val mirrored = buildJumperMirroredRelay(
+                source = source,
+                jumperBaseUrl = cleanJumper,
+                existingId = existingMatch?.id ?: 0L
+            )
+            repository.saveRelay(mirrored)
+            if (existingMatch != null) updatedRelays++ else addedRelays++
+        }
+
+        val allCustom = repository.getCustomConnectorsSnapshot()
+        val sourceCustom = allCustom.filter { !isJumperMirroredCustomConnector(it) }
+        val existingJumperCustom = allCustom.filter { isJumperMirroredCustomConnector(it) }
+
+        var addedCustom = 0
+        var updatedCustom = 0
+        for (conn in sourceCustom) {
+            val expectedName = "$JUMPER_PREFIX${conn.name}".take(120)
+            val existingMatch = existingJumperCustom.firstOrNull { existing ->
+                existing.name.equals(expectedName, ignoreCase = true)
+            }
+            val mirrored = buildJumperMirroredCustomConnector(
+                source = conn,
+                jumperBaseUrl = cleanJumper,
+                existingId = existingMatch?.id ?: 0L
+            )
+            repository.saveCustomConnector(mirrored)
+            if (existingMatch != null) updatedCustom++ else addedCustom++
+        }
+
+        return JumperMirrorResult(
+            jumperBaseUrl = cleanJumper,
+            addedRelays = addedRelays,
+            updatedRelays = updatedRelays,
+            addedCustomConnectors = addedCustom,
+            updatedCustomConnectors = updatedCustom,
+            totalMirrored = sourceRelays.size + sourceCustom.size
         )
     }
 }
