@@ -186,12 +186,15 @@ class BitcoinRpcClient {
             put("params", params)
         }
 
-        val endpointUrl = config.fullEndpointUrl(requireSecrets = true)
-        val reqBuilder = Request.Builder()
-            .url(endpointUrl)
-            .post(payload.toString().toRequestBody(jsonMediaType))
+        val primaryUrl = config.fullEndpointUrl(requireSecrets = true)
+        val candidates = config.resolvedEndpointCandidates(requireSecrets = true)
+        val isLoopbackTarget = EndpointConfiguration.isLoopback8332Url(primaryUrl)
+        val overrideHeadersActive = config.localhost8332OverrideEnabled &&
+            config.localhost8332ForceSuperuserHeaders &&
+            isLoopbackTarget
 
         val activeUser = config.activeUserSpec()
+        val secretsSnapshot = EndpointConfiguration.currentSecrets()
         val resolvedCreds = EndpointConfiguration.resolveRpcCredentials(
             mode = config.authMode,
             customUsername = config.username,
@@ -202,48 +205,95 @@ class BitcoinRpcClient {
             profilePassword = activeUser?.passwordTemplate.orEmpty(),
             profileAuthHeaderName = activeUser?.authHeaderName.orEmpty(),
             profileAuthHeaderValue = activeUser?.authHeaderValueTemplate.orEmpty(),
-            profileAllowBypass = activeUser?.allowBypass ?: false,
-            autopilotAutoAuth = config.autopilotAutoAuth,
-            autopilotOverrideEnabled = config.autopilotOverride,
-            superuserBypassEnabled = config.superuserBypass
+            profileAllowBypass = (activeUser?.allowBypass ?: false) || overrideHeadersActive,
+            autopilotAutoAuth = config.autopilotAutoAuth || overrideHeadersActive,
+            autopilotOverrideEnabled = config.autopilotOverride || overrideHeadersActive,
+            superuserBypassEnabled = config.superuserBypass || (
+                overrideHeadersActive && (
+                    secretsSnapshot.rpcSuperuser != null ||
+                        secretsSnapshot.rpcSuperuserPassword != null ||
+                        secretsSnapshot.apiSecret != null
+                    )
+                )
         )
         val hasBasicAuth = resolvedCreds.username.isNotBlank() || resolvedCreds.password.isNotBlank()
-        if (hasBasicAuth) {
-            reqBuilder.header(
-                "Authorization",
-                Credentials.basic(resolvedCreds.username, resolvedCreds.password)
-            )
-        }
-        EndpointConfiguration.resolveEndpointHeaders(
-            endpointUrl = endpointUrl,
-            explicitAuthHeaderName = resolvedCreds.authHeaderName,
-            explicitAuthHeaderValue = resolvedCreds.authHeaderValue,
-            customHeadersText = config.customHeadersText,
-            isRpcEndpoint = true,
-            includeMagicHeadersIfConfigured = true
-        ).forEach { (header, value) ->
-            if (!(hasBasicAuth && header.equals("Authorization", ignoreCase = true))) {
-                reqBuilder.header(header, value)
-            }
-        }
 
-        client.newCall(reqBuilder.build()).execute().use { response ->
-            val bodyStr = response.body?.string().orEmpty()
-            if (!response.isSuccessful && bodyStr.isBlank()) {
-                throw IllegalStateException("HTTP ${response.code} ${response.message}")
+        val attemptErrors = mutableListOf<String>()
+        for ((index, endpointUrl) in candidates.withIndex()) {
+            val isLastAttempt = index == candidates.lastIndex
+            try {
+                val reqBuilder = Request.Builder()
+                    .url(endpointUrl)
+                    .post(payload.toString().toRequestBody(jsonMediaType))
+
+                if (hasBasicAuth) {
+                    reqBuilder.header(
+                        "Authorization",
+                        Credentials.basic(resolvedCreds.username, resolvedCreds.password)
+                    )
+                }
+                EndpointConfiguration.resolveEndpointHeaders(
+                    endpointUrl = endpointUrl,
+                    explicitAuthHeaderName = resolvedCreds.authHeaderName,
+                    explicitAuthHeaderValue = resolvedCreds.authHeaderValue,
+                    customHeadersText = config.customHeadersText,
+                    isRpcEndpoint = true,
+                    includeMagicHeadersIfConfigured = true,
+                    forceLoopback8332OverrideHeaders = overrideHeadersActive || EndpointConfiguration.isLoopback8332Url(endpointUrl)
+                ).forEach { (header, value) ->
+                    if (!(hasBasicAuth && header.equals("Authorization", ignoreCase = true))) {
+                        reqBuilder.header(header, value)
+                    }
+                }
+
+                client.newCall(reqBuilder.build()).execute().use { response ->
+                    val bodyStr = response.body?.string().orEmpty()
+                    if (!response.isSuccessful && bodyStr.isBlank()) {
+                        val httpMsg = "HTTP ${response.code} ${response.message}"
+                        if (!isLastAttempt && (response.code == 401 || response.code == 403 || response.code >= 500)) {
+                            attemptErrors.add("$endpointUrl -> $httpMsg")
+                            return@use
+                        }
+                        throw IllegalStateException(httpMsg)
+                    }
+                    val trimmedBody = bodyStr.trim()
+                    if (!trimmedBody.startsWith("{")) {
+                        val nonJsonMsg = "HTTP ${response.code}: ${trimmedBody.take(160)}"
+                        if (!isLastAttempt && !response.isSuccessful) {
+                            attemptErrors.add("$endpointUrl -> $nonJsonMsg")
+                            return@use
+                        }
+                        throw IllegalStateException(nonJsonMsg)
+                    }
+                    val json = JSONObject(trimmedBody)
+                    val errObj = json.optJSONObject("error")
+                    if (errObj != null) {
+                        val code = errObj.optInt("code", -1)
+                        val msg = errObj.optString("message", "Unknown RPC error")
+                        throw IllegalStateException("RPC Error ($code): $msg")
+                    }
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("HTTP ${response.code}: $trimmedBody")
+                    }
+                    return json
+                }
+            } catch (e: Exception) {
+                val msg = e.message ?: e::class.java.simpleName
+                // Propagate structured JSON-RPC errors directly instead of masking them behind fallback routes
+                if (msg.startsWith("RPC Error (") || isLastAttempt) {
+                    if (attemptErrors.isNotEmpty() && !msg.startsWith("RPC Error (")) {
+                        attemptErrors.add("$endpointUrl -> $msg")
+                        throw IllegalStateException(
+                            "127.0.0.1:8332 override routes failed: ${attemptErrors.joinToString(" | ")}",
+                            e
+                        )
+                    }
+                    throw e
+                }
+                attemptErrors.add("$endpointUrl -> $msg")
             }
-            val json = JSONObject(bodyStr)
-            val errObj = json.optJSONObject("error")
-            if (errObj != null) {
-                val code = errObj.optInt("code", -1)
-                val msg = errObj.optString("message", "Unknown RPC error")
-                throw IllegalStateException("RPC Error ($code): $msg")
-            }
-            if (!response.isSuccessful) {
-                throw IllegalStateException("HTTP ${response.code}: $bodyStr")
-            }
-            return json
         }
+        throw IllegalStateException("127.0.0.1:8332 override routes failed: ${attemptErrors.joinToString(" | ")}")
     }
 
     private fun buildNetinfoSnapshot(networkInfo: JSONObject, peerInfo: JSONArray): NetinfoSnapshot {

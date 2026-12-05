@@ -13,6 +13,10 @@
   },
   "paymentsAndCurrency": {
     "plaidProductionBaseUrl": "https://production.plaid.com",
+    "stripeLiveBaseUrl": "https://api.stripe.com/v1",
+    "lifiBridgeBaseUrl": "https://li.quest/v1",
+    "lidoStakingBaseUrl": "https://eth-api.lido.fi/v1",
+    "okxFuturesBaseUrl": "https://www.okx.com/api/v5",
     "coinbaseSpotBaseUrl": "https://api.coinbase.com/v2",
     "openFxBaseUrl": "https://open.er-api.com/v6/latest",
     "coinGeckoBaseUrl": "https://api.coingecko.com/api/v3",
@@ -26,6 +30,7 @@
     "supportedClearingRails": [
       "US_ABA_ACH", "FEDWIRE", "ISO_13616_IBAN_SEPA", "SWIFT_BIC",
       "UK_SORT_CODE_FPS", "ISO_7812_CARD_LUHN", "PLAID_PRODUCTION_TRANSFER",
+      "STRIPE_LIVE_SETTLEMENT", "LIFI_CROSS_CHAIN_BRIDGE",
       "BTC_MAINNET_ECDSA", "EVM_MAINNET_EIP1559", "SOL_XRPL_LTC_DOGE_MAINNET"
     ]
   },

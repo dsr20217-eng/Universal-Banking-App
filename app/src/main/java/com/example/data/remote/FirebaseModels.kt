@@ -98,9 +98,24 @@ data class CloudAiInsight(
     val userId: String = "",
     val topic: String = "",
     val promptSummary: String = "",
-    val modelName: String = "gemini-3.8-flash",
+    val modelName: String = "gemini-4-hydrogen",
     val responseMarkdown: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CloudCustomConnector(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val name: String = "",
+    val connectorType: String = "WALLET",
+    val endpointOrAddress: String = "",
+    val authHeaderName: String = "",
+    val chainOrNetwork: String = "Multi-Chain",
+    val statusLabel: String = "Linked",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
 enum class OperationType(val value: String) {

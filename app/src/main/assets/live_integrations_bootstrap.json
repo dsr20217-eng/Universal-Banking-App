@@ -122,6 +122,20 @@
       "category": "Deploy Automation",
       "injectionTarget": "Authorization: Bearer {{DEPLOY_TOKEN}}",
       "requiredFor": "Automated deploy endpoint bearer authentication"
+    },
+    {
+      "envKey": "STRIPE_SECRET_KEY",
+      "buildConfigField": "BuildConfig.STRIPE_SECRET_KEY",
+      "category": "Stripe Live Settlement",
+      "injectionTarget": "Authorization: Bearer {{STRIPE_SECRET_KEY}}",
+      "requiredFor": "Stripe Live PaymentIntents, Balances, and Payouts"
+    },
+    {
+      "envKey": "STRIPE_PUBLISHABLE_KEY",
+      "buildConfigField": "BuildConfig.STRIPE_PUBLISHABLE_KEY",
+      "category": "Stripe Publishable Client",
+      "injectionTarget": "Client Stripe tokenization",
+      "requiredFor": "Stripe client-side payment method tokenization"
     }
   ],
   "magicApis": [
@@ -319,6 +333,83 @@
       "authHeaderName": "",
       "authHeaderValue": "",
       "description": "Authoritative RDAP domain/ASN lookup for endpoint origin verification."
+    },
+    {
+      "id": "stripe_live_balance",
+      "name": "Stripe Live Settlement API",
+      "category": "Payment Rail (Stripe Live)",
+      "endpointUrl": "https://api.stripe.com/v1/balance",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "Authorization",
+      "authHeaderValue": "Bearer {{STRIPE_SECRET_KEY}}",
+      "description": "Live Stripe balance, PaymentIntents, and Payouts endpoint."
+    },
+    {
+      "id": "lifi_bridge_chains",
+      "name": "LI.FI Cross-Chain Bridge Router",
+      "category": "Multi-Chain Bridge Aggregator",
+      "endpointUrl": "https://li.quest/v1/chains",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "",
+      "authHeaderValue": "",
+      "description": "Live cross-chain bridge routes and calldata via LI.FI."
+    },
+    {
+      "id": "lido_staking_apr",
+      "name": "Lido Ethereum Staking Oracle",
+      "category": "Staking Yield Telemetry",
+      "endpointUrl": "https://eth-api.lido.fi/v1/protocol/steth/apr/sma",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "",
+      "authHeaderValue": "",
+      "description": "Real-time Ethereum stETH moving-average staking APR."
+    },
+    {
+      "id": "okx_futures_ticker",
+      "name": "OKX Perpetual Futures Feed",
+      "category": "Derivatives & Futures Market",
+      "endpointUrl": "https://www.okx.com/api/v5/market/ticker?instId=BTC-USD-SWAP",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "",
+      "authHeaderValue": "",
+      "description": "Live perpetual futures ticker for strategy direction permutations."
+    },
+    {
+      "id": "cloudflare_doh",
+      "name": "Cloudflare DoH Authority Probe",
+      "category": "Internet Infrastructure",
+      "endpointUrl": "https://cloudflare-dns.com/dns-query?name=icann.org&type=A",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "",
+      "authHeaderValue": "",
+      "description": "Live IPv4/IPv6 DoH DNS query resolution via Cloudflare."
+    },
+    {
+      "id": "treasury_fiscal_data",
+      "name": "US Treasury Fiscal Data Feed",
+      "category": "Public Authority Data",
+      "endpointUrl": "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?page[size]=1",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "",
+      "authHeaderValue": "",
+      "description": "Unaffiliated public US Treasury Fiscal Data interest rate feed."
+    },
+    {
+      "id": "icann_authority",
+      "name": "ICANN Root Authority Portal",
+      "category": "Internet Infrastructure",
+      "endpointUrl": "https://www.icann.org",
+      "protocolType": "REST_GET",
+      "probeMethod": "GET /",
+      "authHeaderName": "",
+      "authHeaderValue": "",
+      "description": "Live HTTPS availability check for ICANN root authority."
     }
   ],
   "elementalCryptoLinks": [

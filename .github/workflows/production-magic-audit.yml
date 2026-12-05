@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   magic-production-audit:
-    name: Magic Production Config, 17 Secrets & Firebase Audit
+    name: Magic Production Config, 19 Secrets & Firebase Audit
     runs-on: ubuntu-latest
 
     steps:
@@ -34,7 +34,8 @@ jobs:
               "PUBLIC_ORIGIN", "MAGIC_API_KEY", "MAGIC_PUBLISHABLE_KEY", "MAGIC_SECRET_KEY",
               "COINGECKO_API_KEY", "RPC_ENDPOINT_API_KEY", "RPC_USERNAME", "RPC_PASSWORD",
               "RPC_SUPERUSER", "RPC_SUPERUSER_PASSWORD", "PLAID_CLIENT_ID", "PLAID_SECRET",
-              "PLAID_ACCESS_TOKEN", "ZEROX_API_KEY", "API_SECRET", "GITHUB_TOKEN", "DEPLOY_TOKEN",
+              "PLAID_ACCESS_TOKEN", "ZEROX_API_KEY", "STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY",
+              "API_SECRET", "GITHUB_TOKEN", "DEPLOY_TOKEN",
           ]
           for key in expected_keys:
               assert any(line.startswith(f"{key}=") for line in env_lines), f"Missing {key} in .env.example"
@@ -43,6 +44,7 @@ jobs:
           assert magic_cfg["environment"] == "PRODUCTION_LIVE"
           assert magic_cfg["strictProductionOnly"] is True
           assert magic_cfg["paymentsAndCurrency"]["plaidProductionBaseUrl"] == "https://production.plaid.com"
+          assert magic_cfg["paymentsAndCurrency"]["stripeLiveBaseUrl"] == "https://api.stripe.com/v1"
           assert len(magic_cfg["paymentsAndCurrency"]["supportedFiatCurrencies"]) == 24
 
           ap_cfg = json.loads(pathlib.Path("app/src/main/assets/autopilot_rpc_config.json").read_text(encoding="utf-8"))
@@ -54,7 +56,7 @@ jobs:
           assert pathlib.Path("firestore.rules").exists()
           assert not pathlib.Path("app/src/test/java/com/example/ExampleUnitTest.kt").exists()
           assert not pathlib.Path("app/src/androidTest").exists()
-          print("All 17 secrets, Magic production config, Firebase rules/blueprint, and multi-user RPC roles verified.")
+          print("All 19 secrets, Magic production config, Firebase rules/blueprint, and multi-user RPC roles verified.")
           PY
 
       - name: Set up JDK 17

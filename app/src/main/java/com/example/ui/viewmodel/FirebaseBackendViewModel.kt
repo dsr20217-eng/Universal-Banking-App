@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.CoreLensRepository
 import com.example.data.remote.CloudAiInsight
 import com.example.data.remote.CloudAlgoFlow
+import com.example.data.remote.CloudCustomConnector
 import com.example.data.remote.CloudDispatchLog
 import com.example.data.remote.CloudRelayEndpoint
 import com.example.data.remote.CloudUserProfile
@@ -96,6 +97,9 @@ class FirebaseBackendViewModel(
     val aiInsightsState: StateFlow<CloudUiState<List<CloudAiInsight>>> =
         firestoreRepository.observeAiInsights(currentUserId).toCloudUiState("aiInsights")
 
+    val customConnectorsState: StateFlow<CloudUiState<List<CloudCustomConnector>>> =
+        firestoreRepository.observeCustomConnectors(currentUserId).toCloudUiState("customConnectors")
+
     private val _aiState = MutableStateFlow<AiInsightUiState>(AiInsightUiState.Idle)
     val aiState: StateFlow<AiInsightUiState> = _aiState.asStateFlow()
 
@@ -154,7 +158,7 @@ class FirebaseBackendViewModel(
                     _actionStatus.update {
                         it.copy(
                             isSyncing = false,
-                            statusMessage = "Synced $count CoreLens records (relays, watch addresses, AlgoFlows) to Firestore.",
+                            statusMessage = "Synced $count CoreLens records (relays, watch addresses, AlgoFlows, connectors) to Firestore.",
                             errorMessage = null
                         )
                     }

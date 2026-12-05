@@ -16,7 +16,7 @@ import org.junit.Test
 class LiveIntegrationsBootstrapTest {
 
     @Test
-    fun bootstrapIncludesAll17SecretBindingsMagicBankRailsWebhooksAndProviders() {
+    fun bootstrapIncludesAll19SecretBindingsMagicStripeDeFiBankRailsWebhooksAndProviders() {
         val fullProvider = object : EndpointConfiguration.SecretProvider {
             override fun readRawSecrets(): EndpointSecrets = EndpointSecrets(
                 magicApiKey = "sk_live_magic_123",
@@ -32,6 +32,8 @@ class LiveIntegrationsBootstrapTest {
                 plaidSecret = "plaid_sec_123",
                 plaidAccessToken = "access-production-123",
                 zeroxApiKey = "0x_live_123",
+                stripeSecretKey = "sk_live_stripe_123",
+                stripePublishableKey = "pk_live_stripe_456",
                 publicOrigin = "https://api.example.com",
                 apiSecret = "deploy_secret_123",
                 githubToken = "ghp_test_workflow_token_123",
@@ -40,7 +42,7 @@ class LiveIntegrationsBootstrapTest {
         }
 
         val bindings = LiveIntegrationsBootstrap.inspectSecretBindings(fullProvider)
-        assertEquals(17, bindings.size)
+        assertEquals(19, bindings.size)
         assertTrue(bindings.all { it.isConfigured })
 
         val magicStatus = MagicProductionConfig.inspectProductionReadiness(provider = fullProvider)
@@ -50,8 +52,9 @@ class LiveIntegrationsBootstrapTest {
         assertTrue(magicStatus.rpcSuperuserReady)
         assertTrue(magicStatus.rpcAutopilotReady)
         assertTrue(magicStatus.plaidProductionReady)
+        assertTrue(magicStatus.stripeLiveReady)
         assertEquals(24, magicStatus.supportedFiatCount)
-        assertEquals(17, magicStatus.configuredSecretsCount)
+        assertEquals(19, magicStatus.configuredSecretsCount)
 
         val allLinks = LiveIntegrationsBootstrap.allConfiguredLinks(
             includeWebhooksIfOriginSet = true,
@@ -60,6 +63,13 @@ class LiveIntegrationsBootstrapTest {
         assertTrue(allLinks.any { it.id == "magic_admin_user" && it.endpointUrl.contains("api.magic.link") })
         assertTrue(allLinks.any { it.id == "plaid_live_institutions" && it.endpointUrl.contains("production.plaid.com") })
         assertTrue(allLinks.any { it.id == "plaid_live_auth_ach" && it.endpointUrl.contains("/auth/get") })
+        assertTrue(allLinks.any { it.id == "stripe_live_balance" && it.endpointUrl.contains("api.stripe.com") })
+        assertTrue(allLinks.any { it.id == "lifi_bridge_chains" && it.endpointUrl.contains("li.quest") })
+        assertTrue(allLinks.any { it.id == "lido_staking_apr" && it.endpointUrl.contains("lido.fi") })
+        assertTrue(allLinks.any { it.id == "okx_futures_ticker" && it.endpointUrl.contains("okx.com") })
+        assertTrue(allLinks.any { it.id == "cloudflare_doh" && it.endpointUrl.contains("cloudflare-dns.com") })
+        assertTrue(allLinks.any { it.id == "treasury_fiscal_data" && it.endpointUrl.contains("treasury.gov") })
+        assertTrue(allLinks.any { it.id == "icann_authority" && it.endpointUrl.contains("icann.org") })
         assertTrue(allLinks.any { it.id == "provider_coinbase_spot" })
         assertTrue(allLinks.any { it.id == "provider_open_fx" })
         assertTrue(allLinks.any { it.id == "provider_paraswap_dex" })

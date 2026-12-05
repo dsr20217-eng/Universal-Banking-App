@@ -284,6 +284,63 @@ fun DomainRegistryScreen(
                     }
                 }
             }
+
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SectionHeader(
+                            title = "Global Authorities, Cloudflare DoH & Public Feeds",
+                            subtitle = "Unaffiliated public HTTP/API availability checks (ICANN, WHOIS, Cloudflare, SEC, IRS, US Treasury, Fed)",
+                            icon = Icons.Outlined.DomainVerification
+                        )
+                        OutlinedButton(
+                            onClick = viewModel::probeAuthoritiesAndGov,
+                            enabled = !uiState.probingAuthorities,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("probe_authorities_button")
+                        ) {
+                            if (uiState.probingAuthorities) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Probing Global Authorities & DoH…")
+                            } else {
+                                Text("Probe ICANN, WHOIS, Cloudflare DoH & Gov Feeds")
+                            }
+                        }
+
+                        if (uiState.authorityProbes.isNotEmpty()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            uiState.authorityProbes.forEach { probe ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(probe.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                        StatusPill(
+                                            label = if (probe.httpCode > 0) "HTTP ${probe.httpCode} · ${probe.latencyMs}ms" else "Offline",
+                                            color = if (probe.isReachable) ext.valid else MaterialTheme.colorScheme.error,
+                                            containerColor = (if (probe.isReachable) ext.valid else MaterialTheme.colorScheme.error).copy(alpha = 0.14f)
+                                        )
+                                    }
+                                    Text(probe.url, style = MonoTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(probe.snippet, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

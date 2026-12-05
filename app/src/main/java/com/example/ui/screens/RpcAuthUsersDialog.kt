@@ -80,7 +80,11 @@ fun RpcConnectionAndAuthDialog(
         authMode: RpcCredentialMode,
         selectedUserId: String,
         autopilotOverride: Boolean,
-        superuserBypass: Boolean
+        superuserBypass: Boolean,
+        localhost8332OverrideEnabled: Boolean,
+        localhost8332OverrideTargetUrl: String,
+        localhost8332AutoFallbackHostBridge: Boolean,
+        localhost8332ForceSuperuserHeaders: Boolean
     ) -> Unit
 ) {
     var hostUrl by remember { mutableStateOf(initialConfig.hostUrl) }
@@ -96,6 +100,10 @@ fun RpcConnectionAndAuthDialog(
     var selectedUserId by remember { mutableStateOf(initialConfig.selectedUserId) }
     var autopilotOverride by remember { mutableStateOf(initialConfig.autopilotOverride) }
     var superuserBypass by remember { mutableStateOf(initialConfig.superuserBypass) }
+    var localhost8332OverrideEnabled by remember { mutableStateOf(initialConfig.localhost8332OverrideEnabled) }
+    var localhost8332OverrideTargetUrl by remember { mutableStateOf(initialConfig.localhost8332OverrideTargetUrl) }
+    var localhost8332AutoFallbackHostBridge by remember { mutableStateOf(initialConfig.localhost8332AutoFallbackHostBridge) }
+    var localhost8332ForceSuperuserHeaders by remember { mutableStateOf(initialConfig.localhost8332ForceSuperuserHeaders) }
 
     // Inline add/edit RPC user form
     var showAddUserForm by remember { mutableStateOf(false) }
@@ -134,6 +142,25 @@ fun RpcConnectionAndAuthDialog(
             autopilotAutoAuth = autopilotAutoAuth,
             autopilotOverrideEnabled = autopilotOverride,
             superuserBypassEnabled = superuserBypass
+        )
+    }
+    val overrideRoutePreview = remember(
+        hostUrl,
+        portText,
+        localhost8332OverrideEnabled,
+        localhost8332OverrideTargetUrl,
+        localhost8332AutoFallbackHostBridge
+    ) {
+        val normalizedPrimary = EndpointConfiguration.normalizeRpcEndpointUrl(
+            hostUrl = hostUrl.ifBlank { "http://127.0.0.1" },
+            port = portText.toIntOrNull()?.coerceIn(1, 65535) ?: 8332,
+            requireSecrets = false
+        )
+        EndpointConfiguration.resolveLoopback8332OverrideCandidates(
+            primaryUrl = normalizedPrimary,
+            overrideEnabled = localhost8332OverrideEnabled,
+            overrideTargetUrl = localhost8332OverrideTargetUrl,
+            autoFallbackHostBridge = localhost8332AutoFallbackHostBridge
         )
     }
 
@@ -550,6 +577,114 @@ fun RpcConnectionAndAuthDialog(
                         modifier = Modifier.testTag("rpc_superuser_bypass_switch")
                     )
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = "127.0.0.1:8332 Server Access Override",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Enable 127.0.0.1:8332 Override", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            text = "Bypasses loopback isolation with host bridge failover, tunnel target rewrite & forced auth headers.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = localhost8332OverrideEnabled,
+                        onCheckedChange = { localhost8332OverrideEnabled = it },
+                        modifier = Modifier.testTag("rpc_8332_override_switch")
+                    )
+                }
+
+                if (localhost8332OverrideEnabled) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = localhost8332OverrideTargetUrl.isBlank(),
+                            onClick = {
+                                localhost8332OverrideTargetUrl = ""
+                                localhost8332AutoFallbackHostBridge = true
+                            },
+                            label = { Text("Auto Cascade") },
+                            modifier = Modifier.testTag("rpc_8332_chip_auto")
+                        )
+                        FilterChip(
+                            selected = localhost8332OverrideTargetUrl == "http://10.0.2.2:8332",
+                            onClick = { localhost8332OverrideTargetUrl = "http://10.0.2.2:8332" },
+                            label = { Text("10.0.2.2:8332 Bridge") },
+                            modifier = Modifier.testTag("rpc_8332_chip_bridge")
+                        )
+                        FilterChip(
+                            selected = localhost8332OverrideTargetUrl == "{{PUBLIC_ORIGIN}}",
+                            onClick = { localhost8332OverrideTargetUrl = "{{PUBLIC_ORIGIN}}" },
+                            label = { Text("{{PUBLIC_ORIGIN}}") },
+                            modifier = Modifier.testTag("rpc_8332_chip_origin")
+                        )
+                    }
+                    OutlinedTextField(
+                        value = localhost8332OverrideTargetUrl,
+                        onValueChange = { localhost8332OverrideTargetUrl = it },
+                        label = { Text("Override Target URL (blank = 127.0.0.1:8332 -> 10.0.2.2:8332)") },
+                        singleLine = true,
+                        textStyle = MonoTextStyle,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rpc_8332_override_target_input")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-Fallback to Host Bridge", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = "Automatically fail over from 127.0.0.1:8332 to 10.0.2.2:8332 & PUBLIC_ORIGIN.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = localhost8332AutoFallbackHostBridge,
+                            onCheckedChange = { localhost8332AutoFallbackHostBridge = it },
+                            modifier = Modifier.testTag("rpc_8332_fallback_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Force Loopback Auth & Headers", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = "Inject X-RPC-Override, X-Forwarded-Host, Origin & Superuser credentials for 127.0.0.1:8332.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = localhost8332ForceSuperuserHeaders,
+                            onCheckedChange = { localhost8332ForceSuperuserHeaders = it },
+                            modifier = Modifier.testTag("rpc_8332_headers_switch")
+                        )
+                    }
+                    Text(
+                        text = "Resolved route: ${overrideRoutePreview.joinToString(" -> ")}",
+                        style = MonoTextStyle,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
             }
         },
         confirmButton = {
@@ -568,7 +703,11 @@ fun RpcConnectionAndAuthDialog(
                         authMode,
                         selectedUserId,
                         autopilotOverride,
-                        superuserBypass
+                        superuserBypass,
+                        localhost8332OverrideEnabled,
+                        localhost8332OverrideTargetUrl,
+                        localhost8332AutoFallbackHostBridge,
+                        localhost8332ForceSuperuserHeaders
                     )
                 },
                 modifier = Modifier.testTag("rpc_save_connect_button")

@@ -165,3 +165,21 @@ interface WalletTxRecordDao {
     @Query("DELETE FROM wallet_transactions WHERE walletId = :walletId")
     suspend fun deleteForWallet(walletId: Long)
 }
+
+@Dao
+interface CustomConnectorDao {
+    @Query("SELECT * FROM custom_connectors ORDER BY updatedAt DESC, id DESC")
+    fun observeAll(): Flow<List<CustomConnectorEntity>>
+
+    @Query("SELECT * FROM custom_connectors ORDER BY updatedAt DESC, id DESC")
+    suspend fun getAllSnapshot(): List<CustomConnectorEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: CustomConnectorEntity): Long
+
+    @Update
+    suspend fun update(entity: CustomConnectorEntity)
+
+    @Query("DELETE FROM custom_connectors WHERE id = :id")
+    suspend fun deleteById(id: Long)
+}

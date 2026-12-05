@@ -57,93 +57,116 @@ class RelayNetworkClient {
 
                 val isRestGet = endpoint.protocolType == "REST_GET" || endpoint.probeMethod.startsWith("GET ")
                 val isRestPost = endpoint.protocolType == "REST_POST" || endpoint.probeMethod.startsWith("POST ")
-                val targetUrl = when {
+                val primaryTargetUrl = when {
                     isRestGet && endpoint.probeMethod.startsWith("GET ") ->
                         EndpointConfiguration.joinUrlAndPath(url, endpoint.probeMethod)
                     isRestPost && endpoint.probeMethod.startsWith("POST ") && !url.endsWith(endpoint.probeMethod.removePrefix("POST ").trim()) ->
                         EndpointConfiguration.joinUrlAndPath(url, endpoint.probeMethod)
                     else -> url
                 }
-
-                val builder = Request.Builder().url(targetUrl)
-                val resolvedHeaders = EndpointConfiguration.resolveEndpointHeaders(
-                    endpointUrl = targetUrl,
-                    explicitAuthHeaderName = endpoint.authHeaderName,
-                    explicitAuthHeaderValue = endpoint.authHeaderValue,
-                    customHeadersText = endpoint.customHeadersText,
-                    isRpcEndpoint = endpoint.protocolType == "JSON_RPC",
-                    includeMagicHeadersIfConfigured = true
-                )
-                resolvedHeaders.forEach { (key, value) -> builder.header(key, value) }
-
-                val isLocalLoopback = targetUrl.contains("127.0.0.1") ||
-                    targetUrl.contains("localhost", ignoreCase = true) ||
-                    targetUrl.contains("10.0.2.2")
-                if (
-                    endpoint.protocolType == "JSON_RPC" &&
-                    isLocalLoopback &&
-                    resolvedHeaders.keys.none { it.equals("Authorization", ignoreCase = true) }
-                ) {
-                    val suSecrets = EndpointConfiguration.currentSecrets()
-                    val mode = if (suSecrets.rpcSuperuser != null || suSecrets.rpcSuperuserPassword != null) {
-                        RpcCredentialMode.SUPERUSER
-                    } else {
-                        RpcCredentialMode.AUTOPILOT
-                    }
-                    val resolvedRpc = EndpointConfiguration.resolveRpcCredentials(
-                        mode = mode,
-                        customUsername = "",
-                        customPassword = "",
-                        autopilotAutoAuth = true,
-                        autopilotOverrideEnabled = true,
-                        superuserBypassEnabled = suSecrets.rpcSuperuser != null
+                val candidateUrls = if (EndpointConfiguration.isLoopback8332Url(primaryTargetUrl)) {
+                    EndpointConfiguration.resolveLoopback8332OverrideCandidates(
+                        primaryUrl = primaryTargetUrl,
+                        overrideEnabled = true,
+                        overrideTargetUrl = "",
+                        autoFallbackHostBridge = true
                     )
-                    if (resolvedRpc.username.isNotBlank() || resolvedRpc.password.isNotBlank()) {
-                        builder.header("Authorization", Credentials.basic(resolvedRpc.username, resolvedRpc.password))
-                    }
-                }
-
-                if (isRestGet) {
-                    builder.get()
                 } else {
-                    val interpolatedParams = EndpointConfiguration.interpolateTemplate(
-                        rawValue = endpoint.probeParamsJson,
-                        requireSecrets = isRestPost
-                    )
-                    val bodyJson = when {
-                        isRestPost -> {
-                            interpolatedParams.ifBlank { "{}" }
-                        }
-                        endpoint.protocolType == "WEBHOOK" -> {
-                            JSONObject().apply {
-                                put("event", "corelens.relay.ping")
-                                put("chain", endpoint.chainName)
-                                put("timestamp", System.currentTimeMillis())
-                            }.toString()
-                        }
-                        else -> {
-                            val paramsArr = runCatching { JSONArray(interpolatedParams) }.getOrDefault(JSONArray())
-                            JSONObject().apply {
-                                put("jsonrpc", "2.0")
-                                put("id", 1)
-                                put("method", endpoint.probeMethod.ifBlank { "eth_blockNumber" })
-                                put("params", paramsArr)
-                            }.toString()
-                        }
-                    }
-                    builder.post(bodyJson.toRequestBody(jsonMediaType))
+                    listOf(primaryTargetUrl)
                 }
 
-                client.newCall(builder.build()).execute().use { response ->
-                    lastLatency = System.currentTimeMillis() - start
-                    val bodyStr = response.body?.string().orEmpty()
-                    val snippet = bodyStr.take(600)
-                    return@withContext EndpointProbeResult(
-                        success = response.isSuccessful,
-                        statusLabel = "HTTP ${response.code}",
-                        latencyMs = lastLatency,
-                        responseSnippet = snippet.ifBlank { response.message }
+                for (targetUrl in candidateUrls) {
+                    val builder = Request.Builder().url(targetUrl)
+                    val isLoopback8332 = EndpointConfiguration.isLoopback8332Url(primaryTargetUrl) ||
+                        EndpointConfiguration.isLoopback8332Url(targetUrl)
+                    val resolvedHeaders = EndpointConfiguration.resolveEndpointHeaders(
+                        endpointUrl = targetUrl,
+                        explicitAuthHeaderName = endpoint.authHeaderName,
+                        explicitAuthHeaderValue = endpoint.authHeaderValue,
+                        customHeadersText = endpoint.customHeadersText,
+                        isRpcEndpoint = endpoint.protocolType == "JSON_RPC",
+                        includeMagicHeadersIfConfigured = true,
+                        forceLoopback8332OverrideHeaders = isLoopback8332
                     )
+                    resolvedHeaders.forEach { (key, value) -> builder.header(key, value) }
+
+                    val isLocalLoopback = targetUrl.contains("127.0.0.1") ||
+                        targetUrl.contains("localhost", ignoreCase = true) ||
+                        targetUrl.contains("10.0.2.2")
+                    if (
+                        endpoint.protocolType == "JSON_RPC" &&
+                        isLocalLoopback &&
+                        resolvedHeaders.keys.none { it.equals("Authorization", ignoreCase = true) }
+                    ) {
+                        val suSecrets = EndpointConfiguration.currentSecrets()
+                        val mode = if (suSecrets.rpcSuperuser != null || suSecrets.rpcSuperuserPassword != null) {
+                            RpcCredentialMode.SUPERUSER
+                        } else {
+                            RpcCredentialMode.AUTOPILOT
+                        }
+                        val resolvedRpc = EndpointConfiguration.resolveRpcCredentials(
+                            mode = mode,
+                            customUsername = "",
+                            customPassword = "",
+                            autopilotAutoAuth = true,
+                            autopilotOverrideEnabled = true,
+                            superuserBypassEnabled = suSecrets.rpcSuperuser != null
+                        )
+                        if (resolvedRpc.username.isNotBlank() || resolvedRpc.password.isNotBlank()) {
+                            builder.header("Authorization", Credentials.basic(resolvedRpc.username, resolvedRpc.password))
+                        }
+                    }
+
+                    if (isRestGet) {
+                        builder.get()
+                    } else {
+                        val interpolatedParams = EndpointConfiguration.interpolateTemplate(
+                            rawValue = endpoint.probeParamsJson,
+                            requireSecrets = isRestPost
+                        )
+                        val bodyJson = when {
+                            isRestPost -> {
+                                interpolatedParams.ifBlank { "{}" }
+                            }
+                            endpoint.protocolType == "WEBHOOK" -> {
+                                JSONObject().apply {
+                                    put("event", "corelens.relay.ping")
+                                    put("chain", endpoint.chainName)
+                                    put("timestamp", System.currentTimeMillis())
+                                }.toString()
+                            }
+                            else -> {
+                                val paramsArr = runCatching { JSONArray(interpolatedParams) }.getOrDefault(JSONArray())
+                                JSONObject().apply {
+                                    put("jsonrpc", "2.0")
+                                    put("id", 1)
+                                    put("method", endpoint.probeMethod.ifBlank { "eth_blockNumber" })
+                                    put("params", paramsArr)
+                                }.toString()
+                            }
+                        }
+                        builder.post(bodyJson.toRequestBody(jsonMediaType))
+                    }
+
+                    try {
+                        client.newCall(builder.build()).execute().use { response ->
+                            lastLatency = System.currentTimeMillis() - start
+                            val bodyStr = response.body?.string().orEmpty()
+                            val snippet = bodyStr.take(600)
+                            if (response.isSuccessful) {
+                                return@withContext EndpointProbeResult(
+                                    success = true,
+                                    statusLabel = "HTTP ${response.code}",
+                                    latencyMs = lastLatency,
+                                    responseSnippet = snippet.ifBlank { response.message }
+                                )
+                            }
+                            lastErr = "HTTP ${response.code}: ${snippet.ifBlank { response.message }}"
+                        }
+                    } catch (inner: Exception) {
+                        lastLatency = System.currentTimeMillis() - start
+                        lastErr = "$targetUrl -> ${inner.message ?: inner::class.java.simpleName}"
+                    }
                 }
             } catch (e: Exception) {
                 lastLatency = System.currentTimeMillis() - start

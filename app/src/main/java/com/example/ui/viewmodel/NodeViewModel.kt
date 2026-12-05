@@ -120,7 +120,11 @@ class NodeViewModel(
                         activeUserId = saved.selectedRpcUserId,
                         authMode = effectiveMode,
                         autopilotOverride = saved.autopilotOverrideEnabled,
-                        superuserBypass = saved.superuserBypassEnabled
+                        superuserBypass = saved.superuserBypassEnabled,
+                        localhost8332OverrideEnabled = saved.localhost8332OverrideEnabled,
+                        localhost8332OverrideTargetUrl = saved.localhost8332OverrideTargetUrl,
+                        localhost8332AutoFallbackHostBridge = saved.localhost8332AutoFallbackHostBridge,
+                        localhost8332ForceSuperuserHeaders = saved.localhost8332ForceSuperuserHeaders
                     )
                 )
                 _uiState.update {
@@ -142,7 +146,11 @@ class NodeViewModel(
                             selectedUserId = saved.selectedRpcUserId,
                             autopilotOverride = saved.autopilotOverrideEnabled,
                             superuserBypass = saved.superuserBypassEnabled,
-                            rpcUsers = syncedConfig.rpcUsers
+                            rpcUsers = syncedConfig.rpcUsers,
+                            localhost8332OverrideEnabled = saved.localhost8332OverrideEnabled,
+                            localhost8332OverrideTargetUrl = saved.localhost8332OverrideTargetUrl,
+                            localhost8332AutoFallbackHostBridge = saved.localhost8332AutoFallbackHostBridge,
+                            localhost8332ForceSuperuserHeaders = saved.localhost8332ForceSuperuserHeaders
                         )
                     )
                 }
@@ -212,7 +220,11 @@ class NodeViewModel(
                     selectedUserId = spec.activeUserId,
                     autopilotOverride = spec.autopilotOverride,
                     superuserBypass = spec.superuserBypass,
-                    rpcUsers = loaded.rpcUsers
+                    rpcUsers = loaded.rpcUsers,
+                    localhost8332OverrideEnabled = spec.localhost8332OverrideEnabled,
+                    localhost8332OverrideTargetUrl = spec.localhost8332OverrideTargetUrl,
+                    localhost8332AutoFallbackHostBridge = spec.localhost8332AutoFallbackHostBridge,
+                    localhost8332ForceSuperuserHeaders = spec.localhost8332ForceSuperuserHeaders
                 ),
                 jsonConfigDraft = loaded.rawJson,
                 jsonConfigError = null,
@@ -235,7 +247,11 @@ class NodeViewModel(
                 rpcAuthMode = spec.authMode.id,
                 selectedRpcUserId = spec.activeUserId,
                 autopilotOverrideEnabled = spec.autopilotOverride,
-                superuserBypassEnabled = spec.superuserBypass
+                superuserBypassEnabled = spec.superuserBypass,
+                localhost8332OverrideEnabled = spec.localhost8332OverrideEnabled,
+                localhost8332OverrideTargetUrl = spec.localhost8332OverrideTargetUrl,
+                localhost8332AutoFallbackHostBridge = spec.localhost8332AutoFallbackHostBridge,
+                localhost8332ForceSuperuserHeaders = spec.localhost8332ForceSuperuserHeaders
             )
         }
     }
@@ -273,7 +289,11 @@ class NodeViewModel(
                     selectedUserId = nodeSpec.activeUserId,
                     autopilotOverride = nodeSpec.autopilotOverride,
                     superuserBypass = nodeSpec.superuserBypass,
-                    rpcUsers = parsed.rpcUsers
+                    rpcUsers = parsed.rpcUsers,
+                    localhost8332OverrideEnabled = nodeSpec.localhost8332OverrideEnabled,
+                    localhost8332OverrideTargetUrl = nodeSpec.localhost8332OverrideTargetUrl,
+                    localhost8332AutoFallbackHostBridge = nodeSpec.localhost8332AutoFallbackHostBridge,
+                    localhost8332ForceSuperuserHeaders = nodeSpec.localhost8332ForceSuperuserHeaders
                 )
                 _uiState.update {
                     it.copy(
@@ -307,7 +327,11 @@ class NodeViewModel(
                         rpcAuthMode = nodeSpec.authMode.id,
                         selectedRpcUserId = nodeSpec.activeUserId,
                         autopilotOverrideEnabled = nodeSpec.autopilotOverride,
-                        superuserBypassEnabled = nodeSpec.superuserBypass
+                        superuserBypassEnabled = nodeSpec.superuserBypass,
+                        localhost8332OverrideEnabled = nodeSpec.localhost8332OverrideEnabled,
+                        localhost8332OverrideTargetUrl = nodeSpec.localhost8332OverrideTargetUrl,
+                        localhost8332AutoFallbackHostBridge = nodeSpec.localhost8332AutoFallbackHostBridge,
+                        localhost8332ForceSuperuserHeaders = nodeSpec.localhost8332ForceSuperuserHeaders
                     )
                     if (runAutopilot) {
                         autopilotAllConnections(applyNodeSpecFromJson = true)
@@ -437,7 +461,11 @@ class NodeViewModel(
         authMode: RpcCredentialMode = _uiState.value.config.authMode,
         selectedUserId: String = _uiState.value.config.selectedUserId,
         autopilotOverride: Boolean = _uiState.value.config.autopilotOverride,
-        superuserBypass: Boolean = _uiState.value.config.superuserBypass
+        superuserBypass: Boolean = _uiState.value.config.superuserBypass,
+        localhost8332OverrideEnabled: Boolean = _uiState.value.config.localhost8332OverrideEnabled,
+        localhost8332OverrideTargetUrl: String = _uiState.value.config.localhost8332OverrideTargetUrl,
+        localhost8332AutoFallbackHostBridge: Boolean = _uiState.value.config.localhost8332AutoFallbackHostBridge,
+        localhost8332ForceSuperuserHeaders: Boolean = _uiState.value.config.localhost8332ForceSuperuserHeaders
     ) {
         val cleanHost = hostUrl.trim()
         val port = portText.toIntOrNull()?.coerceIn(1, 65535) ?: chain.rpcPort
@@ -445,6 +473,7 @@ class NodeViewModel(
         val cleanHeaderName = authHeaderName.trim()
         val cleanHeaderVal = authHeaderValue.trim()
         val cleanCustomHeaders = customHeadersText.trim()
+        val cleanOverrideTarget = localhost8332OverrideTargetUrl.trim()
 
         val current = _uiState.value
         val updatedUsers = if (authMode == RpcCredentialMode.CUSTOM && cleanUser.isNotBlank()) {
@@ -475,7 +504,11 @@ class NodeViewModel(
             activeUserId = selectedUserId,
             authMode = authMode,
             autopilotOverride = autopilotOverride,
-            superuserBypass = superuserBypass
+            superuserBypass = superuserBypass,
+            localhost8332OverrideEnabled = localhost8332OverrideEnabled,
+            localhost8332OverrideTargetUrl = cleanOverrideTarget,
+            localhost8332AutoFallbackHostBridge = localhost8332AutoFallbackHostBridge,
+            localhost8332ForceSuperuserHeaders = localhost8332ForceSuperuserHeaders
         )
         val syncedAutopilot = AutopilotConfigManager.withUpdatedNodeRpcAndUsers(
             current.autopilotConfig,
@@ -501,7 +534,11 @@ class NodeViewModel(
                     selectedUserId = selectedUserId,
                     autopilotOverride = autopilotOverride,
                     superuserBypass = superuserBypass,
-                    rpcUsers = updatedUsers
+                    rpcUsers = updatedUsers,
+                    localhost8332OverrideEnabled = localhost8332OverrideEnabled,
+                    localhost8332OverrideTargetUrl = cleanOverrideTarget,
+                    localhost8332AutoFallbackHostBridge = localhost8332AutoFallbackHostBridge,
+                    localhost8332ForceSuperuserHeaders = localhost8332ForceSuperuserHeaders
                 ),
                 showConnectionDialog = false,
                 autopilotStatusMessage = "Saved ${authMode.label} RPC endpoint $cleanHost:$port (${chain.displayName})."
@@ -521,11 +558,52 @@ class NodeViewModel(
                 rpcAuthMode = authMode.id,
                 selectedRpcUserId = selectedUserId,
                 autopilotOverrideEnabled = autopilotOverride,
-                superuserBypassEnabled = superuserBypass
+                superuserBypassEnabled = superuserBypass,
+                localhost8332OverrideEnabled = localhost8332OverrideEnabled,
+                localhost8332OverrideTargetUrl = cleanOverrideTarget,
+                localhost8332AutoFallbackHostBridge = localhost8332AutoFallbackHostBridge,
+                localhost8332ForceSuperuserHeaders = localhost8332ForceSuperuserHeaders
             )
             preferences?.saveCustomAutopilotJson(syncedAutopilot.rawJson)
         }
         refreshTelemetry()
+    }
+
+    fun activateLocalhost8332Override(
+        targetUrl: String? = null,
+        forceSuperuser: Boolean = true
+    ) {
+        val current = _uiState.value
+        val cfg = current.config
+        val resolvedTarget = targetUrl?.trim() ?: cfg.localhost8332OverrideTargetUrl
+        val secrets = EndpointConfiguration.currentSecrets()
+        val hasSuperuser = forceSuperuser && (secrets.rpcSuperuser != null || secrets.rpcSuperuserPassword != null || secrets.apiSecret != null)
+        val nextHost = if (EndpointConfiguration.isLoopback8332Url(cfg.fullEndpointUrl())) cfg.hostUrl else "http://127.0.0.1"
+        val nextPort = if (EndpointConfiguration.isLoopback8332Url(cfg.fullEndpointUrl())) cfg.port else 8332
+
+        updateConnectionConfig(
+            hostUrl = nextHost,
+            portText = nextPort.toString(),
+            username = cfg.username,
+            password = cfg.password,
+            chain = BitcoinChain.MAINNET,
+            autopilotAutoAuth = true,
+            authHeaderName = cfg.authHeaderName,
+            authHeaderValue = cfg.authHeaderValue,
+            customHeadersText = cfg.customHeadersText,
+            authMode = if (hasSuperuser) RpcCredentialMode.SUPERUSER else RpcCredentialMode.AUTOPILOT,
+            selectedUserId = if (hasSuperuser) "superuser_admin" else cfg.selectedUserId,
+            autopilotOverride = true,
+            superuserBypass = hasSuperuser || cfg.superuserBypass,
+            localhost8332OverrideEnabled = true,
+            localhost8332OverrideTargetUrl = resolvedTarget,
+            localhost8332AutoFallbackHostBridge = true,
+            localhost8332ForceSuperuserHeaders = true
+        )
+        _uiState.update { state ->
+            val route = state.config.resolvedEndpointCandidates().joinToString(" -> ")
+            state.copy(autopilotStatusMessage = "127.0.0.1:8332 Override Armed ($route)")
+        }
     }
 
     fun autopilotAllConnections(applyNodeSpecFromJson: Boolean = false) {
@@ -554,7 +632,11 @@ class NodeViewModel(
                 selectedUserId = nodeSpec.activeUserId,
                 autopilotOverride = nodeSpec.autopilotOverride,
                 superuserBypass = nodeSpec.superuserBypass,
-                rpcUsers = apConfig.rpcUsers
+                rpcUsers = apConfig.rpcUsers,
+                localhost8332OverrideEnabled = nodeSpec.localhost8332OverrideEnabled,
+                localhost8332OverrideTargetUrl = nodeSpec.localhost8332OverrideTargetUrl,
+                localhost8332AutoFallbackHostBridge = nodeSpec.localhost8332AutoFallbackHostBridge,
+                localhost8332ForceSuperuserHeaders = nodeSpec.localhost8332ForceSuperuserHeaders
             )
         } else {
             val (secretUser, secretPass) = if (currentState.config.autopilotAutoAuth) {
@@ -600,7 +682,11 @@ class NodeViewModel(
                     rpcAuthMode = effectiveRpcConfig.authMode.id,
                     selectedRpcUserId = effectiveRpcConfig.selectedUserId,
                     autopilotOverrideEnabled = effectiveRpcConfig.autopilotOverride,
-                    superuserBypassEnabled = effectiveRpcConfig.superuserBypass
+                    superuserBypassEnabled = effectiveRpcConfig.superuserBypass,
+                    localhost8332OverrideEnabled = effectiveRpcConfig.localhost8332OverrideEnabled,
+                    localhost8332OverrideTargetUrl = effectiveRpcConfig.localhost8332OverrideTargetUrl,
+                    localhost8332AutoFallbackHostBridge = effectiveRpcConfig.localhost8332AutoFallbackHostBridge,
+                    localhost8332ForceSuperuserHeaders = effectiveRpcConfig.localhost8332ForceSuperuserHeaders
                 )
             }
 

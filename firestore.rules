@@ -20,339 +20,212 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'genisisexodusleviticus@gmail.com';
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
-    function isAdmin() {
-      return isBootstrappedAdmin() || (
-        isVerifiedUser() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
-    }
-
-    function hasRolePermission(perm) {
-      return isVerifiedUser() && (
-        isAdmin() || (
-          exists(/databases/$(database)/documents/userRoles/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.permissions.hasAny([perm])
-        )
-      );
-    }
-
-    function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
-    }
-
-    function isValidHex(val, minLen, maxLen) {
-      return val is string && val.size() >= minLen && val.size() <= maxLen && val.matches('^[a-fA-F0-9]+$');
-    }
-
-    function isValidUserPrivateProfile(data, userId) {
-      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
-        data.uid == userId &&
-        data.uid == request.auth.uid &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
-        data.createdAt is timestamp;
-    }
-
-    function isValidUserRole(data, userId) {
-      return data.keys().hasAll(['uid', 'displayName', 'role', 'permissions', 'updatedBy', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'displayName', 'role', 'permissions', 'updatedBy', 'createdAt', 'updatedAt']) &&
-        data.uid == userId &&
-        isValidId(data.uid) &&
-        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
-        data.role in ['admin', 'curator', 'auditor', 'viewer'] &&
-        data.permissions is list && data.permissions.size() <= 8 &&
-        (data.permissions.size() == 0 || data.permissions[0] is string) &&
-        data.permissions.hasOnly(['token:create', 'token:auth', 'form:write', 'ip:certify', 'role:manage', 'artifact:mint']) &&
-        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
-    }
-
-    function isValidAdminEntry(data, userId) {
-      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'grantedBy', 'createdAt']) &&
-        data.uid == userId &&
-        isValidId(data.uid) &&
-        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
-        data.createdAt is timestamp;
-    }
-
-    function isValidOriginForm(data, formId) {
+    function isValidUserProfile(data, userId) {
       return data.keys().hasAll([
-        'id', 'title', 'category', 'tokenId', 'tokenSymbol', 'jurisdiction',
-        'inventorName', 'originNetwork', 'provenanceNotes', 'originSha256',
-        'status', 'autoPatentId', 'ownerUid', 'createdAt', 'updatedAt'
+        'uid', 'displayName', 'email', 'preferredFiat', 'activeEnvironmentId', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'id', 'title', 'category', 'tokenId', 'tokenSymbol', 'jurisdiction',
-        'inventorName', 'originNetwork', 'provenanceNotes', 'originSha256',
-        'status', 'autoPatentId', 'ownerUid', 'createdAt', 'updatedAt'
+        'uid', 'displayName', 'email', 'preferredFiat', 'activeEnvironmentId', 'createdAt', 'updatedAt'
       ]) &&
-      data.id == formId &&
-      isValidId(data.id) &&
-      data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
-      data.category in ['Token Genesis Origin', 'Cross-Rail Issuance', 'Custody Assignment', 'DNS Sovereign Anchor'] &&
-      isValidId(data.tokenId) &&
-      data.tokenSymbol is string && data.tokenSymbol.size() >= 1 && data.tokenSymbol.size() <= 16 &&
-      data.jurisdiction is string && data.jurisdiction.size() >= 2 && data.jurisdiction.size() <= 80 &&
-      data.inventorName is string && data.inventorName.size() >= 2 && data.inventorName.size() <= 80 &&
-      data.originNetwork is string && data.originNetwork.size() >= 2 && data.originNetwork.size() <= 80 &&
-      data.provenanceNotes is string && data.provenanceNotes.size() >= 4 && data.provenanceNotes.size() <= 1500 &&
-      isValidHex(data.originSha256, 16, 128) &&
-      data.status in ['submitted', 'authorized', 'revoked'] &&
-      isValidId(data.autoPatentId) &&
-      isValidId(data.ownerUid) &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
+      data.uid == userId &&
+      data.uid == request.auth.uid &&
+      isBoundedString(data.displayName, 1, 80) &&
+      isBoundedString(data.email, 3, 200) &&
+      isBoundedString(data.preferredFiat, 1, 8) &&
+      isBoundedString(data.activeEnvironmentId, 1, 64) &&
+      data.createdAt is timestamp && data.createdAt <= request.time &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
-    function isValidTokenRecord(data, tokenId) {
+    function isValidRelayEndpoint(data, userId) {
       return data.keys().hasAll([
-        'id', 'symbol', 'name', 'contractAddress', 'supply', 'unitValueUsd',
-        'mutationClass', 'authorizationStatus', 'authorizedByUid', 'authorizedByName',
-        'latestOriginFormId', 'latestPatentId', 'ownerUid', 'createdAt', 'updatedAt'
+        'userId', 'name', 'chainName', 'ticker', 'protocolType',
+        'endpointUrl', 'probeMethod', 'lastStatus', 'latencyMs', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'id', 'symbol', 'name', 'contractAddress', 'supply', 'unitValueUsd',
-        'mutationClass', 'authorizationStatus', 'authorizedByUid', 'authorizedByName',
-        'latestOriginFormId', 'latestPatentId', 'ownerUid', 'createdAt', 'updatedAt'
+        'userId', 'name', 'chainName', 'ticker', 'protocolType',
+        'endpointUrl', 'probeMethod', 'lastStatus', 'latencyMs', 'createdAt', 'updatedAt'
       ]) &&
-      data.id == tokenId &&
-      isValidId(data.id) &&
-      data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 16 &&
-      data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
-      data.contractAddress is string && data.contractAddress.size() >= 6 && data.contractAddress.size() <= 128 &&
-      data.supply is number && data.supply > 0 &&
-      data.unitValueUsd is number && data.unitValueUsd > 0 &&
-      data.mutationClass in ['Genesis', 'Quantum', 'Sovereign', 'Hyperion', 'Decillion'] &&
-      data.authorizationStatus in ['pending', 'authorized', 'frozen'] &&
-      data.authorizedByUid is string && data.authorizedByUid.size() <= 128 &&
-      data.authorizedByName is string && data.authorizedByName.size() <= 80 &&
-      data.latestOriginFormId is string && data.latestOriginFormId.size() <= 128 &&
-      data.latestPatentId is string && data.latestPatentId.size() <= 128 &&
-      isValidId(data.ownerUid) &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
+      data.userId == userId &&
+      isBoundedString(data.name, 1, 120) &&
+      isBoundedString(data.chainName, 1, 64) &&
+      isBoundedString(data.ticker, 1, 16) &&
+      data.protocolType in ['JSON_RPC', 'REST_GET', 'REST_POST', 'WEBHOOK'] &&
+      isBoundedString(data.endpointUrl, 1, 500) &&
+      isBoundedString(data.probeMethod, 1, 120) &&
+      isBoundedString(data.lastStatus, 1, 80) &&
+      data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 600000 &&
+      data.createdAt is timestamp && data.createdAt <= request.time &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
-    function isValidPatentRecord(data, patentId) {
+    function isValidWatchAddress(data, userId) {
       return data.keys().hasAll([
-        'id', 'filingNumber', 'title', 'ipClass', 'claimSummary', 'inventorName',
-        'tokenId', 'tokenSymbol', 'originFormId', 'filingStatus', 'contentSha256',
-        'ownerUid', 'createdAt', 'updatedAt'
+        'userId', 'label', 'chainName', 'ticker', 'address',
+        'formatClassification', 'confirmedSatoshis', 'txCount', 'notes', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'id', 'filingNumber', 'title', 'ipClass', 'claimSummary', 'inventorName',
-        'tokenId', 'tokenSymbol', 'originFormId', 'filingStatus', 'contentSha256',
-        'ownerUid', 'createdAt', 'updatedAt'
+        'userId', 'label', 'chainName', 'ticker', 'address',
+        'formatClassification', 'confirmedSatoshis', 'txCount', 'notes', 'createdAt', 'updatedAt'
       ]) &&
-      data.id == patentId &&
-      isValidId(data.id) &&
-      data.filingNumber is string && data.filingNumber.size() >= 4 && data.filingNumber.size() <= 64 &&
-      data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
-      data.ipClass in ['Utility Patent', 'Cryptographic Protocol Patent', 'Token Design & Trademark', 'Trade Secret Artifact'] &&
-      data.claimSummary is string && data.claimSummary.size() >= 8 && data.claimSummary.size() <= 2000 &&
-      data.inventorName is string && data.inventorName.size() >= 2 && data.inventorName.size() <= 80 &&
-      isValidId(data.tokenId) &&
-      data.tokenSymbol is string && data.tokenSymbol.size() >= 1 && data.tokenSymbol.size() <= 16 &&
-      isValidId(data.originFormId) &&
-      data.filingStatus in ['auto-recorded', 'examining', 'granted'] &&
-      isValidHex(data.contentSha256, 16, 128) &&
-      isValidId(data.ownerUid) &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
+      data.userId == userId &&
+      isBoundedString(data.label, 1, 100) &&
+      isBoundedString(data.chainName, 1, 64) &&
+      isBoundedString(data.ticker, 1, 16) &&
+      isBoundedString(data.address, 1, 200) &&
+      isBoundedString(data.formatClassification, 1, 80) &&
+      data.confirmedSatoshis is int && data.confirmedSatoshis >= 0 &&
+      data.txCount is int && data.txCount >= 0 &&
+      data.notes is string && data.notes.size() <= 500 &&
+      data.createdAt is timestamp && data.createdAt <= request.time &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
-    function isValidIpArtifact(data, artifactId) {
+    function isValidAlgoFlow(data, userId) {
       return data.keys().hasAll([
-        'id', 'title', 'artifactType', 'patentId', 'tokenId', 'tokenSymbol',
-        'artifactHash', 'metadata', 'ownerUid', 'createdAt'
+        'userId', 'name', 'description', 'category', 'stepsCsv', 'mathFormula',
+        'triggerMode', 'enabled', 'lastRunStatus', 'executionCount', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'id', 'title', 'artifactType', 'patentId', 'tokenId', 'tokenSymbol',
-        'artifactHash', 'metadata', 'ownerUid', 'createdAt'
+        'userId', 'name', 'description', 'category', 'stepsCsv', 'mathFormula',
+        'triggerMode', 'enabled', 'lastRunStatus', 'executionCount', 'createdAt', 'updatedAt'
       ]) &&
-      data.id == artifactId &&
-      isValidId(data.id) &&
-      data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
-      data.artifactType in ['Patent Filing Certificate', 'Origin Deed', 'Token Auth Seal', 'Source Hash Proof'] &&
-      isValidId(data.patentId) &&
-      isValidId(data.tokenId) &&
-      data.tokenSymbol is string && data.tokenSymbol.size() >= 1 && data.tokenSymbol.size() <= 16 &&
-      isValidHex(data.artifactHash, 16, 128) &&
-      data.metadata is map && data.metadata.size() <= 16 &&
-      isValidId(data.ownerUid) &&
-      data.createdAt is timestamp;
+      data.userId == userId &&
+      isBoundedString(data.name, 1, 120) &&
+      data.description is string && data.description.size() <= 600 &&
+      data.category in ['ORACLE', 'WATCHLIST', 'RELAY', 'HYBRID'] &&
+      isBoundedString(data.stepsCsv, 1, 400) &&
+      data.mathFormula is string && data.mathFormula.size() <= 300 &&
+      data.triggerMode in ['MANUAL', 'AUTO_60S', 'AUTO_300S'] &&
+      data.enabled is bool &&
+      isBoundedString(data.lastRunStatus, 1, 80) &&
+      data.executionCount is int && data.executionCount >= 0 &&
+      data.createdAt is timestamp && data.createdAt <= request.time &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
-    // Connection check doc
-    match /test/connection {
-      allow get: if isSignedIn();
-      allow list, write: if false;
+    function isValidDispatchLog(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'boxType', 'subject', 'recipientEmail',
+        'targetWebhookUrl', 'status', 'httpStatusCode', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'boxType', 'subject', 'recipientEmail',
+        'targetWebhookUrl', 'status', 'httpStatusCode', 'createdAt'
+      ]) &&
+      data.userId == userId &&
+      data.boxType in ['INBOX', 'OUTBOX'] &&
+      isBoundedString(data.subject, 1, 160) &&
+      data.recipientEmail is string && data.recipientEmail.size() <= 200 &&
+      data.targetWebhookUrl is string && data.targetWebhookUrl.size() <= 500 &&
+      data.status in ['DRAFT', 'SENT_EMAIL', 'DELIVERED_WEBHOOK', 'WEBHOOK_RESPONSE', 'ALGOFLOW_LOG', 'FAILED'] &&
+      data.httpStatusCode is int && data.httpStatusCode >= 0 && data.httpStatusCode <= 599 &&
+      data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
-    // PII-Isolated User Private Profiles
-    match /userPrivateProfiles/{userId} {
-      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
-      allow list: if isVerifiedUser() && (existing().uid == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isValidId(userId) && isVerifiedUser() &&
-        isValidUserPrivateProfile(incoming(), userId) &&
-        incoming().createdAt == request.time;
-      allow update: if isValidId(userId) && isVerifiedUser() &&
-        (request.auth.uid == userId || isAdmin()) &&
-        isValidUserPrivateProfile(incoming(), userId) &&
+    function isValidAiInsight(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'topic', 'promptSummary', 'modelName', 'responseMarkdown', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'topic', 'promptSummary', 'modelName', 'responseMarkdown', 'createdAt'
+      ]) &&
+      data.userId == userId &&
+      isBoundedString(data.topic, 1, 120) &&
+      isBoundedString(data.promptSummary, 1, 400) &&
+      isBoundedString(data.modelName, 1, 64) &&
+      isBoundedString(data.responseMarkdown, 1, 12000) &&
+      data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCustomConnector(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'name', 'connectorType', 'endpointOrAddress',
+        'authHeaderName', 'chainOrNetwork', 'statusLabel', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'name', 'connectorType', 'endpointOrAddress',
+        'authHeaderName', 'chainOrNetwork', 'statusLabel', 'createdAt', 'updatedAt'
+      ]) &&
+      data.userId == userId &&
+      isBoundedString(data.name, 1, 120) &&
+      data.connectorType in ['WALLET', 'WEBHOOK', 'RPC_SERVER', 'DAPP', 'API_SERVICE'] &&
+      isBoundedString(data.endpointOrAddress, 1, 500) &&
+      data.authHeaderName is string && data.authHeaderName.size() <= 80 &&
+      isBoundedString(data.chainOrNetwork, 1, 64) &&
+      isBoundedString(data.statusLabel, 1, 80) &&
+      data.createdAt is timestamp && data.createdAt <= request.time &&
+      data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUserProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'preferredFiat', 'activeEnvironmentId', 'updatedAt'
+        ]);
       allow delete: if false;
-    }
 
-    // RBAC Roles & Permissions
-    match /userRoles/{userId} {
-      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
-      allow list: if isVerifiedUser() && (existing().uid == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isValidId(userId) && isVerifiedUser() &&
-        isValidUserRole(incoming(), userId) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time && (
-          isAdmin() || (
-            request.auth.uid == userId &&
-            incoming().role == 'curator' &&
-            incoming().permissions.hasOnly(['token:create', 'form:write', 'artifact:mint'])
-          )
-        );
-      allow update: if isValidId(userId) && isVerifiedUser() &&
-        isValidUserRole(incoming(), userId) &&
-        incoming().uid == existing().uid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          isAdmin() || (
-            request.auth.uid == userId &&
-            incoming().role == existing().role &&
-            incoming().permissions == existing().permissions &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedBy', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(userId) && isAdmin();
-    }
+      match /relayEndpoints/{relayId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidRelayEndpoint(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidRelayEndpoint(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt;
+      }
 
-    // Admin Registry
-    match /admins/{userId} {
-      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
-      allow list: if isBootstrappedAdmin();
-      allow create: if isValidId(userId) &&
-        isValidAdminEntry(incoming(), userId) &&
-        incoming().createdAt == request.time && (
-          isAdmin() || (isBootstrappedAdmin() && userId == request.auth.uid)
-        );
-      allow update: if false;
-      allow delete: if isValidId(userId) && isBootstrappedAdmin() && userId != request.auth.uid;
-    }
+      match /watchAddresses/{addressId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidWatchAddress(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidWatchAddress(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt;
+      }
 
-    // Origin Forms Library
-    match /originForms/{formId} {
-      allow get: if isValidId(formId) && isVerifiedUser() && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow list: if isVerifiedUser() && (existing().ownerUid == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isValidId(formId) && isVerifiedUser() &&
-        hasRolePermission('form:write') &&
-        isValidOriginForm(incoming(), formId) &&
-        incoming().ownerUid == request.auth.uid &&
-        incoming().status == 'submitted' &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isValidId(formId) && isVerifiedUser() &&
-        isValidOriginForm(incoming(), formId) &&
-        incoming().id == existing().id &&
-        incoming().ownerUid == existing().ownerUid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          isAdmin() || (
-            existing().ownerUid == request.auth.uid &&
-            existing().status != 'revoked' &&
-            incoming().status == existing().status &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'jurisdiction', 'provenanceNotes', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(formId) && isAdmin();
-    }
+      match /algoFlows/{flowId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidAlgoFlow(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidAlgoFlow(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt;
+      }
 
-    // Authoritative Token Records & Admin-to-Token Authorization
-    match /tokenRecords/{tokenId} {
-      allow get: if isValidId(tokenId) && isVerifiedUser() && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow list: if isVerifiedUser() && (existing().ownerUid == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isValidId(tokenId) && isVerifiedUser() &&
-        hasRolePermission('token:create') &&
-        isValidTokenRecord(incoming(), tokenId) &&
-        incoming().ownerUid == request.auth.uid &&
-        (isAdmin() || incoming().authorizationStatus == 'pending') &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isValidId(tokenId) && isVerifiedUser() &&
-        isValidTokenRecord(incoming(), tokenId) &&
-        incoming().id == existing().id &&
-        incoming().ownerUid == existing().ownerUid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          (hasRolePermission('token:auth') && incoming().diff(existing()).affectedKeys().hasOnly([
-            'authorizationStatus', 'authorizedByUid', 'authorizedByName', 'latestOriginFormId', 'latestPatentId', 'unitValueUsd', 'mutationClass', 'updatedAt'
-          ])) ||
-          (existing().ownerUid == request.auth.uid &&
-            existing().authorizationStatus != 'frozen' &&
-            incoming().authorizationStatus == existing().authorizationStatus &&
-            incoming().authorizedByUid == existing().authorizedByUid &&
-            incoming().authorizedByName == existing().authorizedByName &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['latestOriginFormId', 'latestPatentId', 'unitValueUsd', 'mutationClass', 'updatedAt']))
-        );
-      allow delete: if isValidId(tokenId) && isAdmin();
-    }
+      match /dispatchLogs/{logId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidDispatchLog(incoming(), userId);
+        allow update: if false;
+      }
 
-    // Auto-Added Patent & Intellectual Property Registry
-    match /patentRecords/{patentId} {
-      allow get: if isValidId(patentId) && isVerifiedUser() && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow list: if isVerifiedUser() && (existing().ownerUid == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isValidId(patentId) && isVerifiedUser() &&
-        hasRolePermission('form:write') &&
-        isValidPatentRecord(incoming(), patentId) &&
-        incoming().ownerUid == request.auth.uid &&
-        (isAdmin() || incoming().filingStatus == 'auto-recorded') &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
-      allow update: if isValidId(patentId) && isVerifiedUser() &&
-        isValidPatentRecord(incoming(), patentId) &&
-        incoming().id == existing().id &&
-        incoming().ownerUid == existing().ownerUid &&
-        incoming().tokenId == existing().tokenId &&
-        incoming().originFormId == existing().originFormId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time && (
-          isAdmin() || (
-            hasRolePermission('ip:certify') &&
-            existing().filingStatus != 'granted' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['filingStatus', 'claimSummary', 'updatedAt'])
-          )
-        );
-      allow delete: if isValidId(patentId) && isAdmin();
-    }
+      match /aiInsights/{insightId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidAiInsight(incoming(), userId);
+        allow update: if false;
+      }
 
-    // Cryptographic IP Artifacts
-    match /ipArtifacts/{artifactId} {
-      allow get: if isValidId(artifactId) && isVerifiedUser() && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow list: if isVerifiedUser() && (existing().ownerUid == request.auth.uid || isBootstrappedAdmin());
-      allow create: if isValidId(artifactId) && isVerifiedUser() &&
-        hasRolePermission('artifact:mint') &&
-        isValidIpArtifact(incoming(), artifactId) &&
-        incoming().ownerUid == request.auth.uid &&
-        incoming().createdAt == request.time;
-      allow update: if false;
-      allow delete: if isValidId(artifactId) && isAdmin();
+      match /customConnectors/{connectorId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidCustomConnector(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidCustomConnector(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt;
+      }
     }
   }
 }

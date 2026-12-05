@@ -123,6 +123,8 @@ fun WalletValidatorsAndBanksSection(
     // Plaid state
     var publicTokenInput by remember { mutableStateOf("") }
     var accessTokenInput by remember { mutableStateOf("") }
+    var plaidTransferAmountInput by remember { mutableStateOf("50.00") }
+    var plaidLegalNameInput by remember { mutableStateOf("CoreLens Account Holder") }
 
     // Node Wallet RPC state
     var nodeWalletInput by remember { mutableStateOf(uiState.selectedNodeWallet) }
@@ -767,6 +769,47 @@ fun WalletValidatorsAndBanksSection(
                         }
                     }
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Direct Plaid ACH Deposit & Withdraw", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = plaidTransferAmountInput,
+                        onValueChange = { plaidTransferAmountInput = it },
+                        label = { Text("USD Amount") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        textStyle = MonoTextStyle,
+                        modifier = Modifier.weight(0.9f).testTag("plaid_transfer_amount_input")
+                    )
+                    OutlinedTextField(
+                        value = plaidLegalNameInput,
+                        onValueChange = { plaidLegalNameInput = it },
+                        label = { Text("Account Holder Name") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1.1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            viewModel.executePlaidBankTransfer(plaidTransferAmountInput, "deposit", plaidLegalNameInput)
+                        },
+                        enabled = !uiState.plaidLoading,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("plaid_deposit_button")
+                    ) {
+                        Text("ACH Deposit")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.executePlaidBankTransfer(plaidTransferAmountInput, "withdraw", plaidLegalNameInput)
+                        },
+                        enabled = !uiState.plaidLoading,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("plaid_withdraw_button")
+                    ) {
+                        Text("ACH Withdraw")
+                    }
+                }
             }
         }
 
@@ -846,6 +889,9 @@ fun WalletValidatorsAndBanksSection(
                 }
             }
         }
+
+        // 6. Custom 3rd-Party Wallets, dApps, Webhooks & Servers
+        WalletCustomConnectorsCard(uiState = uiState, viewModel = viewModel)
     }
 }
 

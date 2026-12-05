@@ -11,6 +11,10 @@ import android.view.WindowManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.NetworkInterface
+import java.util.Collections
 import java.util.Locale
 
 data class DeviceCpuInfo(
@@ -84,6 +88,22 @@ data class DeviceSystemSnapshot(
     val network: DeviceNetworkRouteInfo
 )
 
+data class InterfaceAddressInfo(
+    val interfaceName: String,
+    val ipv4Addresses: List<String>,
+    val ipv6Addresses: List<String>,
+    val macOrPrivacyNote: String,
+    val isUp: Boolean,
+    val isLoopback: Boolean
+)
+
+data class ProtocolSupportEntry(
+    val protocol: String,
+    val layer: String,
+    val status: String,
+    val note: String
+)
+
 object DeviceSystemTelemetry {
 
     fun collect(context: Context): DeviceSystemSnapshot {
@@ -135,8 +155,8 @@ object DeviceSystemTelemetry {
         // 3. Drives & App Paths (StatFs, zero restricted permissions)
         val dataStat = runCatching { StatFs(Environment.getDataDirectory().absolutePath) }.getOrNull()
         val filesStat = runCatching { StatFs(appContext.filesDir.absolutePath) }.getOrNull()
-        val dbPath = appContext.getDatabasePath("corelens.db").parentFile?.absolutePath
-            ?: appContext.getDatabasePath("corelens.db").absolutePath
+        val dbPath = appContext.getDatabasePath("corelens_local.db").parentFile?.absolutePath
+            ?: appContext.getDatabasePath("corelens_local.db").absolutePath
         val storage = DeviceDrivePathInfo(
             dataDriveTotalBytes = dataStat?.totalBytes ?: 0L,
             dataDriveFreeBytes = dataStat?.availableBytes ?: 0L,
@@ -296,6 +316,67 @@ object DeviceSystemTelemetry {
                 put("routes", JSONArray(snapshot.network.gatewayRoutes))
             })
         }.toString(2)
+    }
+
+    fun collectNetworkInterfaces(): List<InterfaceAddressInfo> = runCatching {
+        Collections.list(NetworkInterface.getNetworkInterfaces()).map { nif ->
+            val addrs = Collections.list(nif.inetAddresses)
+            val v4 = addrs.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }
+            val v6 = addrs.filterIsInstance<Inet6Address>().mapNotNull { it.hostAddress?.substringBefore('%') }
+            val mac = runCatching { nif.hardwareAddress }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?.joinToString(":") { b -> String.format(Locale.US, "%02X", b) }
+                ?: "OS Privacy Restricted (Android 11+)"
+            InterfaceAddressInfo(
+                interfaceName = nif.name ?: "unknown",
+                ipv4Addresses = v4,
+                ipv6Addresses = v6,
+                macOrPrivacyNote = mac,
+                isUp = runCatching { nif.isUp }.getOrDefault(false),
+                isLoopback = runCatching { nif.isLoopback }.getOrDefault(false)
+            )
+        }.sortedByDescending { it.isUp }
+    }.getOrDefault(emptyList())
+
+    fun collectProtocolSupportMatrix(): List<ProtocolSupportEntry> = listOf(
+        ProtocolSupportEntry("IPv4 (RFC 791)", "Network L3", "Active", "Primary socket, RPC & REST routing stack"),
+        ProtocolSupportEntry("IPv6 (RFC 8200)", "Network L3", "Active", "Dual-stack LinkProperties & Cloudflare AAAA"),
+        ProtocolSupportEntry("MAC (IEEE 802)", "Data Link L2", "Randomized / OS Scoped", "Kernel randomized per SSID; restricted on Android 11+"),
+        ProtocolSupportEntry("HTTP/1.1 & HTTP/2 (ALPN)", "Transport L7", "Active (OkHttp)", "Multiplexed TLS 1.3 requests across financial feeds"),
+        ProtocolSupportEntry("HTTP/3 / QUIC (RFC 9114)", "Transport UDP/443", "Supported via CDN", "Cloudflare edge trace & modern CDN gateways"),
+        ProtocolSupportEntry("Legacy IPv2 / IPv3 (RFC 760)", "Historical", "Deprecated Pre-1981", "Superseded by IPv4 (v4) and IPv6 (v6) in Android POSIX")
+    )
+
+    fun collectAutoDebugReport(context: Context, activeEnvId: String): String {
+        val snap = collect(context)
+        val crypto = runCryptoSelfCheck()
+        val ifaces = collectNetworkInterfaces().filter { it.ipv4Addresses.isNotEmpty() || it.ipv6Addresses.isNotEmpty() }
+        return buildString {
+            appendLine("=== CoreLens Auto-Debug Diagnostic (${snap.capturedAtMillis}) ===")
+            appendLine("Env=$activeEnvId | OS=${snap.gpuDisplay.androidVersion} | Device=${snap.gpuDisplay.manufacturerModel}")
+            appendLine("Crypto=${crypto.summary}")
+            appendLine("Heap=${formatBytes(snap.memory.jvmTotalHeapBytes - snap.memory.jvmFreeHeapBytes)}/${formatBytes(snap.memory.jvmMaxHeapBytes)} | RAM Free=${formatBytes(snap.memory.ramAvailableBytes)}")
+            appendLine("DBDir=${snap.storage.databaseDirPath} | Net=${snap.network.transportSummary} Validated=${snap.network.isValidated}")
+            ifaces.take(5).forEach { iface ->
+                appendLine("IFACE ${iface.interfaceName} up=${iface.isUp} v4=${iface.ipv4Addresses.joinToString(",")} v6=${iface.ipv6Addresses.take(2).joinToString(",")} mac=${iface.macOrPrivacyNote}")
+            }
+        }
+    }
+
+    fun buildAutoSavedMemorySnapshot(
+        activeWalletName: String,
+        balanceDisplay: String,
+        activeEnvId: String,
+        txCount: Int
+    ): String {
+        return JSONObject().apply {
+            put("savedAtMillis", System.currentTimeMillis())
+            put("activeWallet", activeWalletName)
+            put("mainBalanceDisplay", balanceDisplay)
+            put("activeEnvironmentId", activeEnvId)
+            put("ledgerTxCount", txCount)
+        }.toString()
     }
 
     private fun readProcCpuSummary(): String = runCatching {

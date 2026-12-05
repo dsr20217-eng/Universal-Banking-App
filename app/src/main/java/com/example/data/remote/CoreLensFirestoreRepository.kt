@@ -159,6 +159,26 @@ class CoreLensFirestoreRepository(
         )
     }
 
+    fun observeCustomConnectors(userId: String): Flow<List<CloudCustomConnector>> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "Signed-in user changed; refusing cross-user read." }
+        val path = "users/$uid/customConnectors"
+        emitAll(
+            db.collection("users").document(uid).collection("customConnectors")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CloudCustomConnector::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    handleFlowError(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
     private fun handleFlowError(error: Throwable, op: OperationType, path: String, uid: String) {
         val firestoreError = generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()
@@ -326,6 +346,37 @@ class CoreLensFirestoreRepository(
                 syncedCount++
             }
 
+            val connectors = localRepository.getCustomConnectorsSnapshot()
+            for (connector in connectors) {
+                val docId = sanitizeDocId("conn", connector.id)
+                val ref = userDoc.collection("customConnectors").document(docId)
+                currentPath = ref.path
+                val safeType = when (connector.connectorType.uppercase()) {
+                    "WALLET", "WEBHOOK", "RPC_SERVER", "DAPP", "API_SERVICE" -> connector.connectorType.uppercase()
+                    else -> "API_SERVICE"
+                }
+                val fields = mapOf(
+                    "name" to connector.name.ifBlank { "Connector" }.take(120),
+                    "connectorType" to safeType,
+                    "endpointOrAddress" to connector.endpointOrAddress.ifBlank { "unconfigured" }.take(500),
+                    "authHeaderName" to connector.authHeaderName.take(80),
+                    "chainOrNetwork" to connector.chainOrNetwork.ifBlank { "Multi-Chain" }.take(64),
+                    "statusLabel" to connector.statusLabel.ifBlank { "Linked" }.take(80),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (ref.get().await().exists()) {
+                    ref.update(fields).await()
+                } else {
+                    ref.set(
+                        fields + mapOf(
+                            "userId" to uid,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+                syncedCount++
+            }
+
             Result.success(syncedCount)
         } catch (e: CancellationException) {
             throw e
@@ -394,7 +445,7 @@ class CoreLensFirestoreRepository(
                     "userId" to uid,
                     "topic" to topic.ifBlank { "CoreLens AI Diagnostic" }.take(120),
                     "promptSummary" to promptSummary.ifBlank { "Telemetry & integration audit" }.take(400),
-                    "modelName" to modelName.ifBlank { "gemini-3.8-flash" }.take(64),
+                    "modelName" to modelName.ifBlank { "gemini-4-hydrogen" }.take(64),
                     "responseMarkdown" to responseMarkdown.ifBlank { "No content" }.take(12_000),
                     "createdAt" to FieldValue.serverTimestamp()
                 )
@@ -416,6 +467,25 @@ class CoreLensFirestoreRepository(
             require(insightId.isNotBlank()) { "Insight ID must not be blank" }
             db.collection("users").document(uid)
                 .collection("aiInsights").document(insightId)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCustomConnector(userId: String, connectorDocId: String): Result<Unit> {
+        val docPath = "users/$userId/customConnectors/$connectorDocId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Signed-in user changed; refusing cross-user delete." }
+            require(connectorDocId.isNotBlank()) { "Connector ID must not be blank" }
+            db.collection("users").document(uid)
+                .collection("customConnectors").document(connectorDocId)
                 .delete()
                 .await()
             Result.success(Unit)

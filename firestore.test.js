@@ -49,6 +49,7 @@ test("Unauthenticated users are denied across all CoreLens collections", async (
   await assertFails(unauth.collection("users").doc(ALICE_UID).collection("algoFlows").get());
   await assertFails(unauth.collection("users").doc(ALICE_UID).collection("dispatchLogs").get());
   await assertFails(unauth.collection("users").doc(ALICE_UID).collection("aiInsights").get());
+  await assertFails(unauth.collection("users").doc(ALICE_UID).collection("customConnectors").get());
 });
 
 test("Authenticated owner can create/update profile and manage synced CoreLens collections", async () => {
@@ -215,13 +216,49 @@ test("Authenticated owner can create/update profile and manage synced CoreLens c
       userId: ALICE_UID,
       topic: "Mempool Fee & Node Readiness",
       promptSummary: "Analyze live Bitcoin Mainnet telemetry",
-      modelName: "gemini-3.8-flash",
+      modelName: "gemini-4-hydrogen",
       responseMarkdown: "Mainnet RPC and fee oracle healthy.",
       createdAt: created,
     })
   );
   await assertFails(aiRef.update({ topic: "Tampered" }));
   await assertSucceeds(alice.collection("users").doc(ALICE_UID).collection("aiInsights").get());
+
+  // CustomConnector create, update, list & invalid type/future timestamp rejection
+  const connRef = alice.collection("users").doc(ALICE_UID).collection("customConnectors").doc("conn_1");
+  await assertSucceeds(
+    connRef.set({
+      userId: ALICE_UID,
+      name: "Treasury Cold Safe",
+      connectorType: "DAPP",
+      endpointOrAddress: "https://app.safe.global",
+      authHeaderName: "X-API-Key",
+      chainOrNetwork: "Ethereum",
+      statusLabel: "Linked",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    connRef.update({
+      statusLabel: "Verified HTTP 200",
+      updatedAt: updated,
+    })
+  );
+  await assertSucceeds(alice.collection("users").doc(ALICE_UID).collection("customConnectors").get());
+  await assertFails(
+    alice.collection("users").doc(ALICE_UID).collection("customConnectors").doc("conn_bad").set({
+      userId: ALICE_UID,
+      name: "Invalid",
+      connectorType: "UNKNOWN_TYPE",
+      endpointOrAddress: "https://example.com",
+      authHeaderName: "",
+      chainOrNetwork: "ETH",
+      statusLabel: "Linked",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
 });
 
 test("Cross-user isolation blocks Bob from reading or writing Alice's documents", async () => {
@@ -270,9 +307,10 @@ test("Cross-user isolation blocks Bob from reading or writing Alice's documents"
       userId: BOB_UID,
       topic: "Spoof",
       promptSummary: "Spoof",
-      modelName: "gemini-3.8-flash",
+      modelName: "gemini-4-hydrogen",
       responseMarkdown: "Spoof",
       createdAt: created,
     })
   );
+  await assertFails(bob.collection("users").doc(ALICE_UID).collection("customConnectors").get());
 });

@@ -1,0 +1,22 @@
+{
+  "name": "CoreLens Android Codespace",
+  "image": "mcr.microsoft.com/devcontainers/java:1-17-bullseye",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "20"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.11"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "fwcd.kotlin",
+        "vscjava.vscode-gradle",
+        "github.vscode-github-actions"
+      ]
+    }
+  },
+  "postCreateCommand": "if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi && gradle --version"
+}

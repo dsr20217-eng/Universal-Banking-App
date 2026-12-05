@@ -23,8 +23,18 @@ data class DomainWhoisRecord(
     val queriedAtMillis: Long = System.currentTimeMillis()
 )
 
+data class AuthorityProbeResult(
+    val id: String,
+    val label: String,
+    val url: String,
+    val httpCode: Int,
+    val isReachable: Boolean,
+    val latencyMs: Long,
+    val snippet: String
+)
+
 /**
- * Real-time public RDAP / WHOIS lookup client using OkHttp against rdap.org.
+ * Real-time public RDAP / WHOIS lookup and public authority/infrastructure HTTP probe client.
  */
 class DomainRegistryClient {
 
@@ -33,6 +43,58 @@ class DomainRegistryClient {
         .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+
+    suspend fun probeAuthorityAndGovEndpoints(): List<AuthorityProbeResult> = withContext(Dispatchers.IO) {
+        val targets = listOf(
+            Triple("icann", "ICANN Root Portal", "https://www.icann.org"),
+            Triple("whois", "WHOIS Directory Portal", "https://www.whois.org"),
+            Triple("cf_trace", "Cloudflare Edge Trace", "https://www.cloudflare.com/cdn-cgi/trace"),
+            Triple("cf_doh_a", "Cloudflare DoH IPv4 (A)", "https://cloudflare-dns.com/dns-query?name=icann.org&type=A"),
+            Triple("cf_doh_aaaa", "Cloudflare DoH IPv6 (AAAA)", "https://cloudflare-dns.com/dns-query?name=icann.org&type=AAAA"),
+            Triple("sec_gov", "SEC EDGAR Public Portal", "https://www.sec.gov/robots.txt"),
+            Triple("irs_gov", "IRS Public Information", "https://www.irs.gov"),
+            Triple("treasury_api", "US Treasury Fiscal Data API", "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?page[size]=1"),
+            Triple("fed_gov", "Federal Reserve Public Portal", "https://www.federalreserve.gov")
+        )
+
+        targets.map { (id, label, url) ->
+            val start = System.currentTimeMillis()
+            runCatching {
+                val reqBuilder = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "CoreLens-Android/6.0 (contact@corelens.local)")
+                    .get()
+                if (url.contains("cloudflare-dns.com")) {
+                    reqBuilder.header("Accept", "application/dns-json")
+                } else {
+                    reqBuilder.header("Accept", "application/json, text/plain, text/html")
+                }
+                client.newCall(reqBuilder.build()).execute().use { resp ->
+                    val latency = System.currentTimeMillis() - start
+                    val body = resp.body?.string().orEmpty().replace("\n", " ").take(140)
+                    AuthorityProbeResult(
+                        id = id,
+                        label = label,
+                        url = url,
+                        httpCode = resp.code,
+                        isReachable = resp.isSuccessful || resp.code in 300..399 || resp.code == 403,
+                        latencyMs = latency,
+                        snippet = if (body.isNotBlank()) body else "HTTP ${resp.code} ${resp.message}"
+                    )
+                }
+            }.getOrElse { err ->
+                AuthorityProbeResult(
+                    id = id,
+                    label = label,
+                    url = url,
+                    httpCode = 0,
+                    isReachable = false,
+                    latencyMs = System.currentTimeMillis() - start,
+                    snippet = err.message ?: "Unreachable"
+                )
+            }
+        }
+    }
 
     suspend fun lookupDomain(rawDomain: String): Result<DomainWhoisRecord> = withContext(Dispatchers.IO) {
         runCatching {
@@ -50,7 +112,7 @@ class DomainRegistryClient {
             val reqBuilder = Request.Builder()
                 .url(url)
                 .header("Accept", "application/rdap+json, application/json")
-                .header("User-Agent", "CoreLens-Android/5.0")
+                .header("User-Agent", "CoreLens-Android/6.0")
                 .get()
             EndpointConfiguration.resolveEndpointHeaders(
                 endpointUrl = url,

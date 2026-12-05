@@ -28,6 +28,10 @@ data class AutoSavedSettings(
     val selectedRpcUserId: String = "autopilot_node",
     val autopilotOverrideEnabled: Boolean = true,
     val superuserBypassEnabled: Boolean = false,
+    val localhost8332OverrideEnabled: Boolean = true,
+    val localhost8332OverrideTargetUrl: String = "",
+    val localhost8332AutoFallbackHostBridge: Boolean = true,
+    val localhost8332ForceSuperuserHeaders: Boolean = true,
     val customAutopilotJson: String = "",
     val customDomain: String = "corelens.local",
     val senderEmail: String = "dispatch@corelens.local",
@@ -41,7 +45,15 @@ data class AutoSavedSettings(
     val activeWalletId: Long = 0L,
     val walletPinHash: String = "",
     val walletPinSalt: String = "",
-    val requireBiometricOnLaunch: Boolean = true
+    val requireBiometricOnLaunch: Boolean = true,
+    val autoSaveMemoryEnabled: Boolean = true,
+    val mainBalanceWalletId: Long = 0L,
+    val useMainBalanceForAllTx: Boolean = true,
+    val lastAutoSavedSnapshotJson: String = "",
+    val ftpHost: String = "",
+    val ftpPort: Int = 21,
+    val ftpUsername: String = "anonymous",
+    val ftpRemoteDir: String = "/corelens_state.json"
 ) {
     val isWalletPinEnabled: Boolean get() = walletPinHash.isNotBlank() && walletPinSalt.isNotBlank()
 }
@@ -62,6 +74,10 @@ class CoreLensPreferences(private val context: Context) {
         val SELECTED_RPC_USER_ID = stringPreferencesKey("selected_rpc_user_id")
         val AUTOPILOT_OVERRIDE_ENABLED = booleanPreferencesKey("autopilot_override_enabled")
         val SUPERUSER_BYPASS_ENABLED = booleanPreferencesKey("superuser_bypass_enabled")
+        val LOCALHOST_8332_OVERRIDE_ENABLED = booleanPreferencesKey("localhost_8332_override_enabled")
+        val LOCALHOST_8332_OVERRIDE_TARGET_URL = stringPreferencesKey("localhost_8332_override_target_url")
+        val LOCALHOST_8332_AUTO_FALLBACK_HOST_BRIDGE = booleanPreferencesKey("localhost_8332_auto_fallback_host_bridge")
+        val LOCALHOST_8332_FORCE_SUPERUSER_HEADERS = booleanPreferencesKey("localhost_8332_force_superuser_headers")
         val CUSTOM_AUTOPILOT_JSON = stringPreferencesKey("custom_autopilot_json")
         val CUSTOM_DOMAIN = stringPreferencesKey("custom_domain")
         val SENDER_EMAIL = stringPreferencesKey("sender_email")
@@ -76,6 +92,14 @@ class CoreLensPreferences(private val context: Context) {
         val WALLET_PIN_HASH = stringPreferencesKey("wallet_pin_hash")
         val WALLET_PIN_SALT = stringPreferencesKey("wallet_pin_salt")
         val REQUIRE_BIOMETRIC_ON_LAUNCH = booleanPreferencesKey("require_biometric_on_launch")
+        val AUTO_SAVE_MEMORY_ENABLED = booleanPreferencesKey("auto_save_memory_enabled")
+        val MAIN_BALANCE_WALLET_ID = androidx.datastore.preferences.core.longPreferencesKey("main_balance_wallet_id")
+        val USE_MAIN_BALANCE_FOR_ALL_TX = booleanPreferencesKey("use_main_balance_for_all_tx")
+        val LAST_AUTOSAVED_SNAPSHOT_JSON = stringPreferencesKey("last_autosaved_snapshot_json")
+        val FTP_HOST = stringPreferencesKey("ftp_host")
+        val FTP_PORT = intPreferencesKey("ftp_port")
+        val FTP_USERNAME = stringPreferencesKey("ftp_username")
+        val FTP_REMOTE_DIR = stringPreferencesKey("ftp_remote_dir")
     }
 
     val settingsFlow: Flow<AutoSavedSettings> = context.coreLensDataStore.data.map { prefs ->
@@ -95,6 +119,10 @@ class CoreLensPreferences(private val context: Context) {
             selectedRpcUserId = prefs[Keys.SELECTED_RPC_USER_ID] ?: "autopilot_node",
             autopilotOverrideEnabled = prefs[Keys.AUTOPILOT_OVERRIDE_ENABLED] ?: true,
             superuserBypassEnabled = prefs[Keys.SUPERUSER_BYPASS_ENABLED] ?: false,
+            localhost8332OverrideEnabled = prefs[Keys.LOCALHOST_8332_OVERRIDE_ENABLED] ?: true,
+            localhost8332OverrideTargetUrl = prefs[Keys.LOCALHOST_8332_OVERRIDE_TARGET_URL] ?: "",
+            localhost8332AutoFallbackHostBridge = prefs[Keys.LOCALHOST_8332_AUTO_FALLBACK_HOST_BRIDGE] ?: true,
+            localhost8332ForceSuperuserHeaders = prefs[Keys.LOCALHOST_8332_FORCE_SUPERUSER_HEADERS] ?: true,
             customAutopilotJson = prefs[Keys.CUSTOM_AUTOPILOT_JSON] ?: "",
             customDomain = prefs[Keys.CUSTOM_DOMAIN] ?: "corelens.local",
             senderEmail = prefs[Keys.SENDER_EMAIL] ?: "dispatch@corelens.local",
@@ -112,7 +140,15 @@ class CoreLensPreferences(private val context: Context) {
             activeWalletId = prefs[Keys.ACTIVE_WALLET_ID] ?: 0L,
             walletPinHash = prefs[Keys.WALLET_PIN_HASH] ?: "",
             walletPinSalt = prefs[Keys.WALLET_PIN_SALT] ?: "",
-            requireBiometricOnLaunch = prefs[Keys.REQUIRE_BIOMETRIC_ON_LAUNCH] ?: true
+            requireBiometricOnLaunch = prefs[Keys.REQUIRE_BIOMETRIC_ON_LAUNCH] ?: true,
+            autoSaveMemoryEnabled = prefs[Keys.AUTO_SAVE_MEMORY_ENABLED] ?: true,
+            mainBalanceWalletId = prefs[Keys.MAIN_BALANCE_WALLET_ID] ?: 0L,
+            useMainBalanceForAllTx = prefs[Keys.USE_MAIN_BALANCE_FOR_ALL_TX] ?: true,
+            lastAutoSavedSnapshotJson = prefs[Keys.LAST_AUTOSAVED_SNAPSHOT_JSON] ?: "",
+            ftpHost = prefs[Keys.FTP_HOST] ?: "",
+            ftpPort = prefs[Keys.FTP_PORT] ?: 21,
+            ftpUsername = prefs[Keys.FTP_USERNAME] ?: "anonymous",
+            ftpRemoteDir = prefs[Keys.FTP_REMOTE_DIR] ?: "/corelens_state.json"
         )
     }
 
@@ -129,7 +165,11 @@ class CoreLensPreferences(private val context: Context) {
         rpcAuthMode: String? = null,
         selectedRpcUserId: String? = null,
         autopilotOverrideEnabled: Boolean? = null,
-        superuserBypassEnabled: Boolean? = null
+        superuserBypassEnabled: Boolean? = null,
+        localhost8332OverrideEnabled: Boolean? = null,
+        localhost8332OverrideTargetUrl: String? = null,
+        localhost8332AutoFallbackHostBridge: Boolean? = null,
+        localhost8332ForceSuperuserHeaders: Boolean? = null
     ) {
         context.coreLensDataStore.edit { prefs ->
             prefs[Keys.LAST_RPC_HOST] = host
@@ -145,6 +185,24 @@ class CoreLensPreferences(private val context: Context) {
             if (selectedRpcUserId != null) prefs[Keys.SELECTED_RPC_USER_ID] = selectedRpcUserId
             if (autopilotOverrideEnabled != null) prefs[Keys.AUTOPILOT_OVERRIDE_ENABLED] = autopilotOverrideEnabled
             if (superuserBypassEnabled != null) prefs[Keys.SUPERUSER_BYPASS_ENABLED] = superuserBypassEnabled
+            if (localhost8332OverrideEnabled != null) prefs[Keys.LOCALHOST_8332_OVERRIDE_ENABLED] = localhost8332OverrideEnabled
+            if (localhost8332OverrideTargetUrl != null) prefs[Keys.LOCALHOST_8332_OVERRIDE_TARGET_URL] = localhost8332OverrideTargetUrl
+            if (localhost8332AutoFallbackHostBridge != null) prefs[Keys.LOCALHOST_8332_AUTO_FALLBACK_HOST_BRIDGE] = localhost8332AutoFallbackHostBridge
+            if (localhost8332ForceSuperuserHeaders != null) prefs[Keys.LOCALHOST_8332_FORCE_SUPERUSER_HEADERS] = localhost8332ForceSuperuserHeaders
+        }
+    }
+
+    suspend fun saveLocalhost8332Override(
+        enabled: Boolean,
+        targetUrl: String,
+        autoFallbackHostBridge: Boolean,
+        forceSuperuserHeaders: Boolean
+    ) {
+        context.coreLensDataStore.edit { prefs ->
+            prefs[Keys.LOCALHOST_8332_OVERRIDE_ENABLED] = enabled
+            prefs[Keys.LOCALHOST_8332_OVERRIDE_TARGET_URL] = targetUrl
+            prefs[Keys.LOCALHOST_8332_AUTO_FALLBACK_HOST_BRIDGE] = autoFallbackHostBridge
+            prefs[Keys.LOCALHOST_8332_FORCE_SUPERUSER_HEADERS] = forceSuperuserHeaders
         }
     }
 
@@ -224,6 +282,42 @@ class CoreLensPreferences(private val context: Context) {
     suspend fun setRequireBiometricOnLaunch(enabled: Boolean) {
         context.coreLensDataStore.edit { prefs ->
             prefs[Keys.REQUIRE_BIOMETRIC_ON_LAUNCH] = enabled
+        }
+    }
+
+    suspend fun setAutoSaveMemoryEnabled(enabled: Boolean) {
+        context.coreLensDataStore.edit { prefs ->
+            prefs[Keys.AUTO_SAVE_MEMORY_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setMainBalanceWallet(walletId: Long, useForAllTx: Boolean? = null) {
+        context.coreLensDataStore.edit { prefs ->
+            prefs[Keys.MAIN_BALANCE_WALLET_ID] = walletId
+            if (useForAllTx != null) {
+                prefs[Keys.USE_MAIN_BALANCE_FOR_ALL_TX] = useForAllTx
+            }
+        }
+    }
+
+    suspend fun setUseMainBalanceForAllTx(enabled: Boolean) {
+        context.coreLensDataStore.edit { prefs ->
+            prefs[Keys.USE_MAIN_BALANCE_FOR_ALL_TX] = enabled
+        }
+    }
+
+    suspend fun saveAutoMemorySnapshotJson(snapshotJson: String) {
+        context.coreLensDataStore.edit { prefs ->
+            prefs[Keys.LAST_AUTOSAVED_SNAPSHOT_JSON] = snapshotJson
+        }
+    }
+
+    suspend fun saveFtpSettings(host: String, port: Int, username: String, remoteDir: String) {
+        context.coreLensDataStore.edit { prefs ->
+            prefs[Keys.FTP_HOST] = host
+            prefs[Keys.FTP_PORT] = port
+            prefs[Keys.FTP_USERNAME] = username
+            prefs[Keys.FTP_REMOTE_DIR] = remoteDir
         }
     }
 }

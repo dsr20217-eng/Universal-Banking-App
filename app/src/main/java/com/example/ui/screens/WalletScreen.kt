@@ -40,6 +40,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -224,6 +225,68 @@ fun WalletScreen(
                     )
                 }
 
+                // Main Balance & Auto-Save Memory Strip
+                item {
+                    val isActiveMain = uiState.mainBalanceWallet?.id == active.id
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Main Balance: ${uiState.mainBalanceWallet?.name ?: active.name}",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "Route all transactions & auto-save Vault memory after each TX",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                FilterChip(
+                                    selected = isActiveMain,
+                                    onClick = { viewModel.setMainBalanceWallet(active.id) },
+                                    label = { Text(if (isActiveMain) "Main Balance ✓" else "Set as Main") },
+                                    modifier = Modifier.testTag("set_main_balance_chip")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Use Main Balance for All Tx", style = MaterialTheme.typography.bodySmall)
+                                Switch(
+                                    checked = uiState.settings.useMainBalanceForAllTx,
+                                    onCheckedChange = { viewModel.toggleUseMainBalanceForAllTx(it) },
+                                    modifier = Modifier.testTag("use_main_balance_switch")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Auto-Save Memory on Tx", style = MaterialTheme.typography.bodySmall)
+                                Switch(
+                                    checked = uiState.settings.autoSaveMemoryEnabled,
+                                    onCheckedChange = { viewModel.toggleAutoSaveMemory(it) },
+                                    modifier = Modifier.testTag("auto_save_memory_switch")
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 4 Live Wallet Sub-Tabs
                 item {
                     val tabs = listOf("Activity", "Buy/Sell & Swap", "Validators & Bank", "HD & Keys")
@@ -388,6 +451,9 @@ fun WalletScreen(
                     1 -> {
                         item {
                             WalletTradeSection(uiState = uiState, viewModel = viewModel)
+                        }
+                        item {
+                            WalletDeFiAndStrategySection(uiState = uiState, viewModel = viewModel)
                         }
                     }
 

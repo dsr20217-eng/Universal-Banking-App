@@ -65,6 +65,7 @@ fun CloudSyncAiDialog(
     val addressesState by viewModel.watchAddressesState.collectAsStateWithLifecycle()
     val flowsState by viewModel.algoFlowsState.collectAsStateWithLifecycle()
     val insightsState by viewModel.aiInsightsState.collectAsStateWithLifecycle()
+    val connectorsState by viewModel.customConnectorsState.collectAsStateWithLifecycle()
     val aiState by viewModel.aiState.collectAsStateWithLifecycle()
     val actionStatus by viewModel.actionStatus.collectAsStateWithLifecycle()
 
@@ -116,7 +117,8 @@ fun CloudSyncAiDialog(
                 val relayCount = (relaysState as? CloudUiState.Success)?.data?.size ?: 0
                 val addrCount = (addressesState as? CloudUiState.Success)?.data?.size ?: 0
                 val flowCount = (flowsState as? CloudUiState.Success)?.data?.size ?: 0
-                KeyValueRow("Cloud Synced", "$relayCount relays · $addrCount addresses · $flowCount flows")
+                val connCount = (connectorsState as? CloudUiState.Success)?.data?.size ?: 0
+                KeyValueRow("Cloud Synced", "$relayCount relays · $addrCount addrs · $flowCount flows · $connCount links")
 
                 Button(
                     onClick = { viewModel.syncAllToFirestore() },
@@ -158,7 +160,7 @@ fun CloudSyncAiDialog(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                Text("Gemini AI Logic (gemini-3.8-flash)", style = MaterialTheme.typography.titleSmall)
+                Text("Gemini AI Logic (gemini-4-hydrogen)", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
                     value = topicInput,
                     onValueChange = { topicInput = it },

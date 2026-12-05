@@ -2,6 +2,7 @@ package com.example.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.rpc.AuthorityProbeResult
 import com.example.data.rpc.DomainRegistryClient
 import com.example.data.rpc.DomainWhoisRecord
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,9 @@ sealed interface DomainLookupState {
 
 data class DomainRegistryUiState(
     val domainInput: String = "bitcoin.org",
-    val lookupState: DomainLookupState = DomainLookupState.Idle
+    val lookupState: DomainLookupState = DomainLookupState.Idle,
+    val authorityProbes: List<AuthorityProbeResult> = emptyList(),
+    val probingAuthorities: Boolean = false
 )
 
 class DomainRegistryViewModel(
@@ -50,6 +53,19 @@ class DomainRegistryViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    fun probeAuthoritiesAndGov() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(probingAuthorities = true) }
+            val results = client.probeAuthorityAndGovEndpoints()
+            _uiState.update {
+                it.copy(
+                    probingAuthorities = false,
+                    authorityProbes = results
+                )
+            }
         }
     }
 }

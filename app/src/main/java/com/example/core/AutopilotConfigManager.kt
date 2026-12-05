@@ -40,7 +40,11 @@ data class AutopilotNodeSpec(
     val activeUserId: String = "autopilot_node",
     val authMode: RpcCredentialMode = RpcCredentialMode.AUTOPILOT,
     val autopilotOverride: Boolean = true,
-    val superuserBypass: Boolean = false
+    val superuserBypass: Boolean = false,
+    val localhost8332OverrideEnabled: Boolean = true,
+    val localhost8332OverrideTargetUrl: String = "",
+    val localhost8332AutoFallbackHostBridge: Boolean = true,
+    val localhost8332ForceSuperuserHeaders: Boolean = true
 )
 
 data class AutopilotRpcConfig(
@@ -120,7 +124,11 @@ object AutopilotConfigManager {
             activeUserId = nodeObj?.str("activeUserId")?.ifBlank { null } ?: "autopilot_node",
             authMode = RpcCredentialMode.fromId(nodeObj?.str("authMode")),
             autopilotOverride = nodeObj?.bool("autopilotOverride") ?: true,
-            superuserBypass = nodeObj?.bool("superuserBypass") ?: false
+            superuserBypass = nodeObj?.bool("superuserBypass") ?: false,
+            localhost8332OverrideEnabled = nodeObj?.bool("localhost8332OverrideEnabled") ?: true,
+            localhost8332OverrideTargetUrl = nodeObj?.str("localhost8332OverrideTargetUrl") ?: "",
+            localhost8332AutoFallbackHostBridge = nodeObj?.bool("localhost8332AutoFallbackHostBridge") ?: true,
+            localhost8332ForceSuperuserHeaders = nodeObj?.bool("localhost8332ForceSuperuserHeaders") ?: true
         )
 
         val parsedUsers = parsed.arr("rpcUsers").mapIndexedNotNull { i, item ->
@@ -210,6 +218,14 @@ object AutopilotConfigManager {
                 put("authMode", JsonNode.Str(nodeRpc.authMode.id))
                 put("autopilotOverride", JsonNode.Bool(nodeRpc.autopilotOverride))
                 put("superuserBypass", JsonNode.Bool(nodeRpc.superuserBypass))
+                put("localhost8332OverrideEnabled", JsonNode.Bool(nodeRpc.localhost8332OverrideEnabled))
+                if (nodeRpc.localhost8332OverrideTargetUrl.isNotBlank()) {
+                    put("localhost8332OverrideTargetUrl", JsonNode.Str(nodeRpc.localhost8332OverrideTargetUrl))
+                } else {
+                    remove("localhost8332OverrideTargetUrl")
+                }
+                put("localhost8332AutoFallbackHostBridge", JsonNode.Bool(nodeRpc.localhost8332AutoFallbackHostBridge))
+                put("localhost8332ForceSuperuserHeaders", JsonNode.Bool(nodeRpc.localhost8332ForceSuperuserHeaders))
                 if (nodeRpc.authHeaderName.isNotBlank()) {
                     put("authHeaderName", JsonNode.Str(nodeRpc.authHeaderName))
                 } else {
@@ -341,6 +357,7 @@ object AutopilotConfigManager {
             appendLine("--- Active JSON-RPC Node Endpoint ---")
             appendLine("Endpoint: ${EndpointConfiguration.normalizeRpcEndpointUrl(activeHostUrl, activePort, requireSecrets = false)}")
             appendLine("Chain ID: $activeChainId | Auth Mode: ${config.nodeRpc.authMode.id} | Autopilot Auth: $autopilotAutoAuth | Autopilot Override: ${config.nodeRpc.autopilotOverride} | Superuser Bypass: ${config.nodeRpc.superuserBypass}")
+            appendLine("127.0.0.1:8332 Override: enabled=${config.nodeRpc.localhost8332OverrideEnabled} | autoBridge=${config.nodeRpc.localhost8332AutoFallbackHostBridge} | forceHeaders=${config.nodeRpc.localhost8332ForceSuperuserHeaders} | target=${config.nodeRpc.localhost8332OverrideTargetUrl.ifBlank { "<auto-cascade>" }}")
             if (customAuthHeaderName.isNotBlank()) {
                 appendLine("Custom Auth Header: $customAuthHeaderName: ${redactSecretValueForExport(customAuthHeaderValue)}")
             }
@@ -613,7 +630,10 @@ object AutopilotConfigManager {
     "activeUserId": "autopilot_node",
     "authMode": "AUTOPILOT",
     "autopilotOverride": true,
-    "superuserBypass": false
+    "superuserBypass": false,
+    "localhost8332OverrideEnabled": true,
+    "localhost8332AutoFallbackHostBridge": true,
+    "localhost8332ForceSuperuserHeaders": true
   },
   "rpcUsers": [
     {

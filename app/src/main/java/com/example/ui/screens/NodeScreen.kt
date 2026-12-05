@@ -148,6 +148,7 @@ fun NodeScreen(
                 AutopilotControlCard(
                     uiState = uiState,
                     onAutopilotAll = { viewModel.autopilotAllConnections(applyNodeSpecFromJson = false) },
+                    onActivate8332Override = { viewModel.activateLocalhost8332Override() },
                     onOpenJsonConfig = { viewModel.openJsonConfigDialog(true) },
                     onEmailConfig = onEmailConfig,
                     onOpenWalkthrough = onOpenWalkthrough
@@ -222,6 +223,10 @@ fun NodeScreen(
                             NodeErrorCard(
                                 endpoint = uiState.config.fullEndpointUrl(),
                                 errorMessage = tState.message,
+                                showOverride8332 = EndpointConfiguration.isLoopback8332Url(uiState.config.fullEndpointUrl()) ||
+                                    tState.message.contains("127.0.0.1") ||
+                                    tState.message.contains("8332"),
+                                onActivate8332Override = { viewModel.activateLocalhost8332Override() },
                                 onEditEndpoint = { viewModel.openConnectionDialog(true) },
                                 onRetry = { viewModel.refreshTelemetry() }
                             )
@@ -286,7 +291,7 @@ fun NodeScreen(
             onDismiss = { viewModel.openConnectionDialog(false) },
             onAddOrUpdateUser = viewModel::addOrUpdateRpcUser,
             onDeleteUser = viewModel::deleteRpcUser,
-            onSaveAndConnect = { host, port, user, pass, chain, autoAuth, hdrName, hdrVal, customHdrs, mode, userId, autoOverride, suBypass ->
+            onSaveAndConnect = { host, port, user, pass, chain, autoAuth, hdrName, hdrVal, customHdrs, mode, userId, autoOverride, suBypass, override8332, target8332, bridge8332, headers8332 ->
                 viewModel.updateConnectionConfig(
                     hostUrl = host,
                     portText = port,
@@ -300,7 +305,11 @@ fun NodeScreen(
                     authMode = mode,
                     selectedUserId = userId,
                     autopilotOverride = autoOverride,
-                    superuserBypass = suBypass
+                    superuserBypass = suBypass,
+                    localhost8332OverrideEnabled = override8332,
+                    localhost8332OverrideTargetUrl = target8332,
+                    localhost8332AutoFallbackHostBridge = bridge8332,
+                    localhost8332ForceSuperuserHeaders = headers8332
                 )
             }
         )
@@ -454,7 +463,11 @@ private fun NodeHeroCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = config.fullEndpointUrl(),
+                        text = if (config.localhost8332OverrideEnabled && EndpointConfiguration.isLoopback8332Url(config.fullEndpointUrl())) {
+                            "${config.fullEndpointUrl()} -> Override: ${config.primaryEffectiveEndpointUrl()}"
+                        } else {
+                            config.fullEndpointUrl()
+                        },
                         style = MonoTextStyle,
                         color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
@@ -471,6 +484,7 @@ private fun NodeHeroCard(
 private fun AutopilotControlCard(
     uiState: NodeUiState,
     onAutopilotAll: () -> Unit,
+    onActivate8332Override: () -> Unit,
     onOpenJsonConfig: () -> Unit,
     onEmailConfig: () -> Unit,
     onOpenWalkthrough: () -> Unit
@@ -536,6 +550,16 @@ private fun AutopilotControlCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                OutlinedButton(
+                    onClick = onActivate8332Override,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("node_override_8332_button")
+                ) {
+                    Icon(Icons.Outlined.SettingsEthernet, contentDescription = "Activate 127.0.0.1:8332 override")
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(if (uiState.config.localhost8332OverrideEnabled) "8332 Override Active" else "Override 127.0.0.1:8332")
+                }
                 OutlinedButton(
                     onClick = onOpenJsonConfig,
                     modifier = Modifier
@@ -621,6 +645,8 @@ private fun NodeEmptyConnectionCard(
 private fun NodeErrorCard(
     endpoint: String,
     errorMessage: String,
+    showOverride8332: Boolean = false,
+    onActivate8332Override: () -> Unit = {},
     onEditEndpoint: () -> Unit,
     onRetry: () -> Unit
 ) {
@@ -649,6 +675,17 @@ private fun NodeErrorCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (showOverride8332) {
+                Button(
+                    onClick = onActivate8332Override,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("error_override_8332_button")
+                ) {
+                    Text("Apply 127.0.0.1:8332 Override & Retry")
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = onEditEndpoint,

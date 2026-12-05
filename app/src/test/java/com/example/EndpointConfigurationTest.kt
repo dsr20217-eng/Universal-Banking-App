@@ -231,4 +231,91 @@ class EndpointConfigurationTest {
         assertNull(unconfigured.githubToken)
         assertNull(unconfigured.deployToken)
     }
+
+    @Test
+    fun stripeKeys_injectBearerAuthAndRejectPlaceholders() {
+        val stripeProvider = object : EndpointConfiguration.SecretProvider {
+            override fun readRawSecrets(): EndpointSecrets = EndpointSecrets(
+                stripeSecretKey = "sk_live_stripe_synthetic_001",
+                stripePublishableKey = "pk_live_stripe_synthetic_002"
+            )
+        }
+        val headers = EndpointConfiguration.resolveEndpointHeaders(
+            endpointUrl = "https://api.stripe.com/v1/balance",
+            provider = stripeProvider
+        )
+        assertEquals("Bearer sk_live_stripe_synthetic_001", headers["Authorization"])
+
+        val placeholderStripe = object : EndpointConfiguration.SecretProvider {
+            override fun readRawSecrets(): EndpointSecrets = EndpointSecrets(
+                stripeSecretKey = "MY_STRIPE_SECRET_KEY",
+                stripePublishableKey = "YOUR_STRIPE_PUBLISHABLE_KEY"
+            )
+        }
+        val sanitized = EndpointConfiguration.currentSecrets(placeholderStripe)
+        assertNull(sanitized.stripeSecretKey)
+        assertNull(sanitized.stripePublishableKey)
+    }
+
+    @Test
+    fun localhost8332Override_resolvesAutoCascadeCustomTargetAndForcedHeaders() {
+        val originProvider = object : EndpointConfiguration.SecretProvider {
+            override fun readRawSecrets(): EndpointSecrets = EndpointSecrets(
+                publicOrigin = "https://node-gateway.example.com",
+                rpcEndpointApiKey = "rpc_key_8332",
+                apiSecret = "su_8332_secret"
+            )
+        }
+
+        assertTrue(EndpointConfiguration.isLoopback8332Url("http://127.0.0.1:8332"))
+        assertTrue(EndpointConfiguration.isLoopback8332Url("http://127.0.0.1:8332/wallet/vault"))
+        assertFalse(EndpointConfiguration.isLoopback8332Url("https://ethereum-rpc.publicnode.com"))
+
+        val autoCascade = EndpointConfiguration.resolveLoopback8332OverrideCandidates(
+            primaryUrl = "http://127.0.0.1:8332/wallet/main",
+            overrideEnabled = true,
+            overrideTargetUrl = "",
+            autoFallbackHostBridge = true,
+            provider = originProvider
+        )
+        assertEquals(
+            listOf(
+                "http://127.0.0.1:8332/wallet/main",
+                "http://10.0.2.2:8332/wallet/main",
+                "https://node-gateway.example.com/wallet/main"
+            ),
+            autoCascade
+        )
+
+        val customFirst = EndpointConfiguration.resolveLoopback8332OverrideCandidates(
+            primaryUrl = "http://127.0.0.1:8332",
+            overrideEnabled = true,
+            overrideTargetUrl = "{{PUBLIC_ORIGIN}}",
+            autoFallbackHostBridge = true,
+            provider = originProvider
+        )
+        assertEquals("https://node-gateway.example.com", customFirst.first())
+        assertTrue(customFirst.contains("http://10.0.2.2:8332"))
+
+        val disabled = EndpointConfiguration.resolveLoopback8332OverrideCandidates(
+            primaryUrl = "http://127.0.0.1:8332",
+            overrideEnabled = false,
+            overrideTargetUrl = "http://10.0.2.2:8332",
+            autoFallbackHostBridge = true,
+            provider = originProvider
+        )
+        assertEquals(listOf("http://127.0.0.1:8332"), disabled)
+
+        val forcedHeaders = EndpointConfiguration.resolveEndpointHeaders(
+            endpointUrl = "http://127.0.0.1:8332",
+            isRpcEndpoint = true,
+            forceLoopback8332OverrideHeaders = true,
+            provider = originProvider
+        )
+        assertEquals("127.0.0.1:8332", forcedHeaders["X-RPC-Override"])
+        assertEquals("127.0.0.1:8332", forcedHeaders["X-Forwarded-Host"])
+        assertEquals("http://127.0.0.1:8332", forcedHeaders["Origin"])
+        assertEquals("Bearer su_8332_secret", forcedHeaders["Authorization"])
+        assertEquals("rpc_key_8332", forcedHeaders["X-API-Key"])
+    }
 }

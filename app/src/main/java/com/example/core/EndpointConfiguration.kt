@@ -19,7 +19,9 @@ data class EndpointSecrets(
     val publicOrigin: String? = null,
     val apiSecret: String? = null,
     val githubToken: String? = null,
-    val deployToken: String? = null
+    val deployToken: String? = null,
+    val stripeSecretKey: String? = null,
+    val stripePublishableKey: String? = null
 )
 
 enum class RpcCredentialMode(val id: String, val label: String) {
@@ -95,7 +97,9 @@ object EndpointConfiguration {
             publicOrigin = BuildConfig.PUBLIC_ORIGIN,
             apiSecret = BuildConfig.API_SECRET,
             githubToken = BuildConfig.GITHUB_TOKEN,
-            deployToken = BuildConfig.DEPLOY_TOKEN
+            deployToken = BuildConfig.DEPLOY_TOKEN,
+            stripeSecretKey = BuildConfig.STRIPE_SECRET_KEY,
+            stripePublishableKey = BuildConfig.STRIPE_PUBLISHABLE_KEY
         )
     }
 
@@ -137,7 +141,9 @@ object EndpointConfiguration {
             publicOrigin = origin,
             apiSecret = sanitizeSecret(raw.apiSecret),
             githubToken = sanitizeSecret(raw.githubToken),
-            deployToken = sanitizeSecret(raw.deployToken)
+            deployToken = sanitizeSecret(raw.deployToken),
+            stripeSecretKey = sanitizeSecret(raw.stripeSecretKey),
+            stripePublishableKey = sanitizeSecret(raw.stripePublishableKey)
         )
     }
 
@@ -347,6 +353,74 @@ object EndpointConfiguration {
         }
     }
 
+    fun isLoopback8332Url(url: String): Boolean {
+        val lower = url.trim().lowercase()
+        return lower.contains("127.0.0.1:8332") ||
+            lower.contains("localhost:8332") ||
+            lower.contains("[::1]:8332") ||
+            lower == "http://127.0.0.1" ||
+            lower == "127.0.0.1"
+    }
+
+    fun resolveLoopback8332OverrideCandidates(
+        primaryUrl: String,
+        overrideEnabled: Boolean = true,
+        overrideTargetUrl: String = "",
+        autoFallbackHostBridge: Boolean = true,
+        provider: SecretProvider = BuildConfigSecretProvider
+    ): List<String> {
+        val cleanPrimary = primaryUrl.trim().ifBlank { "http://127.0.0.1:8332" }
+        if (!overrideEnabled || !isLoopback8332Url(cleanPrimary)) {
+            return listOf(cleanPrimary)
+        }
+
+        val walletIdx = cleanPrimary.indexOf("/wallet/")
+        val walletSuffix = if (walletIdx >= 0) cleanPrimary.substring(walletIdx) else ""
+        val secrets = currentSecrets(provider)
+        val candidates = linkedSetOf<String>()
+
+        val rawOverride = overrideTargetUrl.trim()
+        if (rawOverride.isNotEmpty()) {
+            val interpolated = interpolateTemplate(rawOverride, requireSecrets = false, provider = provider).trim()
+            val hasUnresolvedToken = interpolated.contains("{{") || interpolated.contains("\${")
+            if (interpolated.isNotEmpty() && !hasUnresolvedToken && isConfiguredSecret(interpolated)) {
+                val normalizedOverride = if (interpolated.startsWith("https://", ignoreCase = true)) {
+                    interpolated.trimEnd('/')
+                } else {
+                    normalizeRpcEndpointUrl(
+                        hostUrl = interpolated,
+                        port = 8332,
+                        provider = provider,
+                        requireSecrets = false
+                    )
+                }
+                val finalOverride = if (walletSuffix.isNotEmpty() && !normalizedOverride.contains("/wallet/")) {
+                    "${normalizedOverride.trimEnd('/')}$walletSuffix"
+                } else {
+                    normalizedOverride
+                }
+                candidates.add(finalOverride)
+            }
+        }
+
+        candidates.add(cleanPrimary)
+
+        if (autoFallbackHostBridge) {
+            val bridgeUrl = "http://10.0.2.2:8332$walletSuffix"
+            candidates.add(bridgeUrl)
+            if (secrets.publicOrigin != null) {
+                val originCandidate = if (walletSuffix.isNotEmpty() && !secrets.publicOrigin.contains("/wallet/")) {
+                    "${secrets.publicOrigin.trimEnd('/')}$walletSuffix"
+                } else {
+                    secrets.publicOrigin
+                }
+                candidates.add(originCandidate)
+            }
+        }
+
+        return candidates.toList()
+    }
+
     fun normalizeRpcEndpointUrl(
         hostUrl: String,
         port: Int,
@@ -419,7 +493,9 @@ object EndpointConfiguration {
             "PUBLIC_ORIGIN" to secrets.publicOrigin,
             "API_SECRET" to secrets.apiSecret,
             "GITHUB_TOKEN" to secrets.githubToken,
-            "DEPLOY_TOKEN" to secrets.deployToken
+            "DEPLOY_TOKEN" to secrets.deployToken,
+            "STRIPE_SECRET_KEY" to secrets.stripeSecretKey,
+            "STRIPE_PUBLISHABLE_KEY" to secrets.stripePublishableKey
         )
 
         var output = rawValue
@@ -447,6 +523,7 @@ object EndpointConfiguration {
         customHeadersText: String = "",
         isRpcEndpoint: Boolean = false,
         includeMagicHeadersIfConfigured: Boolean = false,
+        forceLoopback8332OverrideHeaders: Boolean = false,
         provider: SecretProvider = BuildConfigSecretProvider
     ): Map<String, String> {
         val secrets = currentSecrets(provider)
@@ -530,10 +607,25 @@ object EndpointConfiguration {
             headers.putIfAbsent("0x-api-key", secrets.zeroxApiKey)
         }
 
+        if (endpointUrl.contains("api.stripe.com", ignoreCase = true) && secrets.stripeSecretKey != null) {
+            headers.putIfAbsent("Authorization", "Bearer ${secrets.stripeSecretKey}")
+        }
+
         val isLocalLoopback = endpointUrl.contains("127.0.0.1") ||
             endpointUrl.contains("localhost", ignoreCase = true) ||
             endpointUrl.contains("10.0.2.2")
-        if (isRpcEndpoint && !isLocalLoopback && headers.isEmpty()) {
+        if (forceLoopback8332OverrideHeaders) {
+            headers.putIfAbsent("X-RPC-Override", "127.0.0.1:8332")
+            headers.putIfAbsent("X-Forwarded-Host", "127.0.0.1:8332")
+            headers.putIfAbsent("Origin", "http://127.0.0.1:8332")
+            if (headers["Authorization"].isNullOrBlank() && secrets.apiSecret != null) {
+                headers["Authorization"] = "Bearer ${secrets.apiSecret}"
+            }
+            val apiKey = secrets.rpcEndpointApiKey ?: secrets.magicSecretKey ?: secrets.magicApiKey
+            if (apiKey != null) {
+                headers.putIfAbsent("X-API-Key", apiKey)
+            }
+        } else if (isRpcEndpoint && !isLocalLoopback && headers.isEmpty()) {
             val rpcSecret = secrets.rpcEndpointApiKey ?: secrets.magicSecretKey ?: secrets.magicApiKey ?: secrets.apiSecret
             if (rpcSecret != null) {
                 headers["X-API-Key"] = rpcSecret
@@ -564,11 +656,14 @@ object EndpointConfiguration {
             secrets.publicOrigin,
             secrets.apiSecret,
             secrets.githubToken,
-            secrets.deployToken
+            secrets.deployToken,
+            secrets.stripeSecretKey,
+            secrets.stripePublishableKey
         ).size
 
         val statusSummary = buildList {
             add("MAGIC_SDK=" + if (secrets.magicApiKey != null || secrets.magicPublishableKey != null || secrets.magicSecretKey != null) "Configured" else "Unset")
+            add("STRIPE_LIVE=" + if (secrets.stripeSecretKey != null) "Configured" else "Unset")
             add("COINGECKO_API_KEY=" + if (secrets.coingeckoApiKey != null) "Configured" else "Public tier")
             add("RPC_AUTOPILOT=" + if (secrets.rpcUsername != null || secrets.rpcEndpointApiKey != null) "Armed" else "Manual")
             add("RPC_SUPERUSER=" + if (secrets.rpcSuperuser != null || secrets.rpcSuperuserPassword != null || secrets.apiSecret != null) "Bypass Ready" else "Unset")

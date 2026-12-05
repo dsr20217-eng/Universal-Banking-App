@@ -161,3 +161,17 @@ data class WalletTxRecordEntity(
     val networkId: String,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "custom_connectors")
+data class CustomConnectorEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val connectorType: String, // "WALLET", "WEBHOOK", "RPC_SERVER", "DAPP", "API_SERVICE"
+    val endpointOrAddress: String,
+    val authHeaderName: String = "",
+    val authHeaderValue: String = "",
+    val chainOrNetwork: String = "Multi-Chain",
+    val statusLabel: String = "Linked",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)

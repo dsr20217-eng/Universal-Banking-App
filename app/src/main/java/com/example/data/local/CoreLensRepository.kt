@@ -16,6 +16,7 @@ class CoreLensRepository(
     val algoFlowRuns: Flow<List<AlgoFlowRunEntity>> = db.algoFlowRunDao().observeRecent()
     val walletAccounts: Flow<List<WalletAccountEntity>> = db.walletAccountDao().observeAll()
     val walletTransactions: Flow<List<WalletTxRecordEntity>> = db.walletTxRecordDao().observeAll()
+    val customConnectors: Flow<List<CustomConnectorEntity>> = db.customConnectorDao().observeAll()
 
     suspend fun saveRelay(entity: RelayEndpointEntity): Long {
         return if (entity.id == 0L) {
@@ -122,4 +123,19 @@ class CoreLensRepository(
 
     suspend fun recordWalletTx(record: WalletTxRecordEntity): Long =
         db.walletTxRecordDao().insert(record)
+
+    suspend fun saveCustomConnector(entity: CustomConnectorEntity): Long {
+        return if (entity.id == 0L) {
+            db.customConnectorDao().insert(entity)
+        } else {
+            db.customConnectorDao().update(entity.copy(updatedAt = System.currentTimeMillis()))
+            entity.id
+        }
+    }
+
+    suspend fun getCustomConnectorsSnapshot(): List<CustomConnectorEntity> =
+        db.customConnectorDao().getAllSnapshot()
+
+    suspend fun deleteCustomConnector(id: Long) =
+        db.customConnectorDao().deleteById(id)
 }

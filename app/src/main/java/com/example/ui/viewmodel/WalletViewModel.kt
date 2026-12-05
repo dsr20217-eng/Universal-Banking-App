@@ -22,13 +22,20 @@ import com.example.core.wallet.Erc20TokenSpec
 import com.example.core.wallet.EvmTxBuilder
 import com.example.core.wallet.HdWalletEngine
 import com.example.core.wallet.WalletNetwork
+import com.example.core.DeviceSystemTelemetry
+import com.example.data.local.AlgoFlowEntity
 import com.example.data.local.AutoSavedSettings
 import com.example.data.local.CoreLensRepository
+import com.example.data.local.CustomConnectorEntity
 import com.example.data.local.WalletAccountEntity
 import com.example.data.local.WalletTxRecordEntity
 import com.example.data.local.WalletVault
+import com.example.data.remote.CoreLensAiService
 import com.example.data.rpc.BitcoinRpcClient
+import com.example.data.rpc.BridgeRouteQuote
+import com.example.data.rpc.BridgeStakeFuturesClient
 import com.example.data.rpc.EvmDexSwapQuote
+import com.example.data.rpc.FuturesTickerSnapshot
 import com.example.data.rpc.LiveCryptoValidationReport
 import com.example.data.rpc.LiveFiatValidationReport
 import com.example.data.rpc.LiveNetworkValidatorClient
@@ -39,6 +46,11 @@ import com.example.data.rpc.PlaidLinkedWalletItem
 import com.example.data.rpc.PlaidLiveClient
 import com.example.data.rpc.RpcConnectionConfig
 import com.example.data.rpc.SpotTradeQuote
+import com.example.data.rpc.StakingYieldSnapshot
+import com.example.data.rpc.StrategyPermutationEngine
+import com.example.data.rpc.StrategyPermutationResult
+import com.example.data.rpc.StripeLiveBalanceSnapshot
+import com.example.data.rpc.StripeLiveClient
 import com.example.data.rpc.SwapAndTradeClient
 import com.example.data.rpc.WalletNetworkClient
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,6 +127,21 @@ data class WalletUiState(
     val fiatValidationReport: LiveFiatValidationReport? = null,
     val isValidating: Boolean = false,
     val validatorError: String? = null,
+    val mainBalanceWallet: WalletAccountEntity? = null,
+    val customConnectors: List<CustomConnectorEntity> = emptyList(),
+    val stripeBalance: StripeLiveBalanceSnapshot? = null,
+    val stripeLoading: Boolean = false,
+    val stripeMessage: String? = null,
+    val stripeError: String? = null,
+    val bridgeQuote: BridgeRouteQuote? = null,
+    val lidoStaking: StakingYieldSnapshot? = null,
+    val solanaStaking: StakingYieldSnapshot? = null,
+    val futuresTicker: FuturesTickerSnapshot? = null,
+    val strategyPermutations: List<StrategyPermutationResult> = emptyList(),
+    val aiStrategyAdvice: String? = null,
+    val defiLoading: Boolean = false,
+    val defiError: String? = null,
+    val defiStatus: String? = null,
     val showCreateDialog: Boolean = false,
     val showImportDialog: Boolean = false,
     val showSendDialog: Boolean = false,
@@ -130,7 +157,10 @@ class WalletViewModel(
     private val bitcoinRpcClient: BitcoinRpcClient = BitcoinRpcClient(),
     private val plaidClient: PlaidLiveClient = PlaidLiveClient(),
     private val swapClient: SwapAndTradeClient = SwapAndTradeClient(),
-    private val validatorClient: LiveNetworkValidatorClient = LiveNetworkValidatorClient()
+    private val validatorClient: LiveNetworkValidatorClient = LiveNetworkValidatorClient(),
+    private val stripeClient: StripeLiveClient = StripeLiveClient(),
+    private val bridgeClient: BridgeStakeFuturesClient = BridgeStakeFuturesClient(),
+    private val aiService: CoreLensAiService = CoreLensAiService()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(WalletUiState())
@@ -154,7 +184,7 @@ class WalletViewModel(
                 repository.walletTransactions,
                 repository.preferences.settingsFlow,
                 repository.marketQuotes
-            ) { wallets, txs, settings, quotes ->
+            ) { wallets, allTxs, settings, quotes ->
                 val priceMap = buildMap {
                     quotes.forEach { q ->
                         if (q.priceUsd > 0.0) put(q.symbol.uppercase(Locale.US), q.priceUsd)
@@ -166,15 +196,16 @@ class WalletViewModel(
                 val btcPrice = priceMap["BTC"] ?: 95_000.0
                 val ethPrice = priceMap["ETH"] ?: 3_200.0
                 val active = wallets.firstOrNull { it.id == settings.activeWalletId } ?: wallets.firstOrNull()
+                val mainBalWallet = wallets.firstOrNull { it.id == settings.mainBalanceWalletId } ?: active
                 val shouldLock = settings.isWalletPinEnabled && !pinUnlockedThisSession
                 Triple(
                     wallets to active,
-                    txs to settings,
+                    Triple(allTxs, settings, mainBalWallet),
                     Triple(btcPrice, ethPrice, priceMap to shouldLock)
                 )
-            }.collect { (walletsPair, txSettingsPair, marketLock) ->
+            }.collect { (walletsPair, txSettingsTriple, marketLock) ->
                 val (wallets, active) = walletsPair
-                val (allTxs, settings) = txSettingsPair
+                val (allTxs, settings, mainWallet) = txSettingsTriple
                 val (btcPrice, ethPrice, priceLock) = marketLock
                 val (priceMap, shouldLock) = priceLock
                 val activeTxs = if (active != null) {
@@ -188,6 +219,7 @@ class WalletViewModel(
                     state.copy(
                         wallets = wallets,
                         activeWallet = active,
+                        mainBalanceWallet = mainWallet,
                         txHistory = activeTxs,
                         settings = settings,
                         isPinLocked = shouldLock,
@@ -202,6 +234,11 @@ class WalletViewModel(
                         dexSwapQuote = if (changedWallet) null else state.dexSwapQuote
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            repository.customConnectors.collect { connectors ->
+                _uiState.update { it.copy(customConnectors = connectors) }
             }
         }
     }
@@ -999,6 +1036,7 @@ class WalletViewModel(
                                 networkId = preview.network.id
                             )
                         )
+                        autoSaveTransactionMemory("BTC broadcast ${txid.take(16)}")
                         _uiState.update {
                             it.copy(
                                 isSending = false,
@@ -1030,6 +1068,7 @@ class WalletViewModel(
                                 networkId = preview.network.id
                             )
                         )
+                        autoSaveTransactionMemory("EVM broadcast ${txHash.take(16)}")
                         _uiState.update {
                             it.copy(
                                 isSending = false,
@@ -1121,6 +1160,7 @@ class WalletViewModel(
                         networkId = "plaid_production"
                     )
                 )
+                autoSaveTransactionMemory("BUY $cryptoSymbol via Plaid ${transfer.transferId}")
                 usdQuote to transfer
             }.onSuccess { (quote, transfer) ->
                 _uiState.update {
@@ -1230,6 +1270,7 @@ class WalletViewModel(
                     achSuffix = " · Plaid ACH Credit: ${transfer.transferId} ($${transfer.amountUsd})"
                 }
 
+                autoSaveTransactionMemory("SELL ${network.ticker} ${broadcastedHash.take(14)}")
                 spotQuote to "Live SELL broadcast: ${broadcastedHash.take(16)}…$achSuffix"
             }.onSuccess { (quote, msg) ->
                 _uiState.update {
@@ -1356,6 +1397,7 @@ class WalletViewModel(
                         networkId = network.id
                     )
                 )
+                autoSaveTransactionMemory("DEX_SWAP ${swapHash.take(16)}")
                 swapHash
             }.onSuccess { swapHash ->
                 _uiState.update {
@@ -1583,6 +1625,428 @@ class WalletViewModel(
         }
     }
 
+    // --- Main Balance, Auto-Save Memory, Stripe Live, DeFi & Custom Connectors ---
+
+    fun setMainBalanceWallet(walletId: Long) {
+        viewModelScope.launch {
+            repository.preferences.setMainBalanceWallet(walletId)
+            val walletName = _uiState.value.wallets.firstOrNull { it.id == walletId }?.name ?: "#$walletId"
+            autoSaveTransactionMemory("Main Balance assigned to $walletName")
+            _uiState.update { it.copy(lastStatusMessage = "Main Balance set to '$walletName' and saved to memory.") }
+        }
+    }
+
+    fun toggleUseMainBalanceForAllTx(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.preferences.setUseMainBalanceForAllTx(enabled)
+            autoSaveTransactionMemory("UseMainBalanceForAllTx=$enabled")
+        }
+    }
+
+    fun toggleAutoSaveMemory(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.preferences.setAutoSaveMemoryEnabled(enabled)
+            if (enabled) {
+                autoSaveTransactionMemory("Auto-save memory enabled")
+            }
+        }
+    }
+
+    private suspend fun autoSaveTransactionMemory(txSummary: String) {
+        val state = _uiState.value
+        if (!state.settings.autoSaveMemoryEnabled) return
+        val targetWallet = if (state.settings.useMainBalanceForAllTx) {
+            state.mainBalanceWallet ?: state.activeWallet
+        } else {
+            state.activeWallet
+        }
+        val label = targetWallet?.name ?: "Unassigned Vault"
+        val balRaw = targetWallet?.confirmedBalanceRaw ?: "0"
+        val snapshotJson = DeviceSystemTelemetry.buildAutoSavedMemorySnapshot(
+            activeWalletName = "$label [$txSummary]",
+            balanceDisplay = balRaw,
+            activeEnvId = state.settings.activeEnvironmentId,
+            txCount = state.txHistory.size + 1
+        )
+        repository.preferences.saveAutoMemorySnapshotJson(snapshotJson)
+    }
+
+    fun executePlaidBankTransfer(
+        amountUsdText: String,
+        direction: String, // "deposit" (debit bank) or "withdraw" (credit bank)
+        legalName: String = "CoreLens Account Holder"
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(plaidLoading = true, lastErrorMessage = null, lastStatusMessage = null) }
+            runCatching {
+                val amount = FinancialUnitConverter.parseAmount(amountUsdText)
+                    ?: throw IllegalArgumentException("Enter a valid USD amount.")
+                require(amount >= BigDecimal("1.00")) { "Minimum Plaid ACH transfer is $1.00 USD." }
+
+                val state = _uiState.value
+                val preferredMain = if (state.settings.useMainBalanceForAllTx) state.mainBalanceWallet else null
+                val plaidWallet = listOfNotNull(preferredMain, state.activeWallet)
+                    .firstOrNull { it.walletType == WALLET_TYPE_PLAID }
+                    ?: state.wallets.firstOrNull { it.walletType == WALLET_TYPE_PLAID }
+                    ?: throw IllegalStateException("Link a Plaid Production bank item first.")
+
+                val (plaidEnv, token) = decodePlaidTokenAndEnv(decryptWalletSecret(plaidWallet))
+                val accountId = state.selectedPlaidAccountId.ifBlank {
+                    state.plaidAccounts.firstOrNull()?.accountId.orEmpty()
+                }
+                require(accountId.isNotBlank()) { "Select or sync a Plaid bank account first." }
+
+                val achType = if (direction.equals("withdraw", true)) "credit" else "debit"
+                val desc = if (achType == "credit") "CoreLens Wdr" else "CoreLens Dep"
+                val result = plaidClient.initiateBankTransfer(
+                    accessToken = token,
+                    accountId = accountId,
+                    type = achType,
+                    amountUsd = amount,
+                    description = desc,
+                    legalName = legalName.trim().ifBlank { "CoreLens Account Holder" },
+                    environment = plaidEnv
+                ).getOrThrow()
+
+                val ledgerWallet = if (state.settings.useMainBalanceForAllTx && state.mainBalanceWallet != null) {
+                    state.mainBalanceWallet
+                } else {
+                    plaidWallet
+                }
+                repository.recordWalletTx(
+                    WalletTxRecordEntity(
+                        walletId = ledgerWallet.id,
+                        direction = if (achType == "credit") "PLAID_WITHDRAW" else "PLAID_DEPOSIT",
+                        txHash = result.transferId,
+                        counterpartyAddress = plaidWallet.name,
+                        amountDisplay = "$${result.amountUsd} USD",
+                        feeDisplay = "ACH ${result.status}",
+                        status = result.status.uppercase(Locale.US),
+                        networkId = "plaid_production"
+                    )
+                )
+                autoSaveTransactionMemory("Plaid $direction $${result.amountUsd} (${result.transferId})")
+                result
+            }.onSuccess { transfer ->
+                _uiState.update {
+                    it.copy(
+                        plaidLoading = false,
+                        lastStatusMessage = "Plaid ${transfer.direction.uppercase(Locale.US)} ${transfer.transferId}: $${transfer.amountUsd} USD (${transfer.status})."
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(plaidLoading = false, lastErrorMessage = err.message ?: "Plaid bank transfer failed")
+                }
+            }
+        }
+    }
+
+    fun refreshStripeLiveBalance() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(stripeLoading = true, stripeError = null) }
+            stripeClient.fetchLiveBalance()
+                .onSuccess { bal ->
+                    _uiState.update {
+                        it.copy(
+                            stripeLoading = false,
+                            stripeBalance = bal,
+                            stripeMessage = "Stripe Live Balance: ${bal.summary}"
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(stripeLoading = false, stripeError = err.message ?: "Stripe balance lookup failed")
+                    }
+                }
+        }
+    }
+
+    fun createStripeDepositIntent(
+        amountUsdText: String,
+        currency: String = "usd",
+        description: String = "CoreLens Live Deposit"
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(stripeLoading = true, stripeError = null, stripeMessage = null) }
+            runCatching {
+                val amount = FinancialUnitConverter.parseAmount(amountUsdText)
+                    ?: throw IllegalArgumentException("Enter a valid deposit amount.")
+                val cents = amount.multiply(BigDecimal(100)).setScale(0, RoundingMode.HALF_UP).toLong()
+                val res = stripeClient.createPaymentIntent(cents, currency, description).getOrThrow()
+
+                val state = _uiState.value
+                val targetWallet = if (state.settings.useMainBalanceForAllTx) {
+                    state.mainBalanceWallet ?: state.activeWallet
+                } else {
+                    state.activeWallet
+                }
+                if (targetWallet != null) {
+                    repository.recordWalletTx(
+                        WalletTxRecordEntity(
+                            walletId = targetWallet.id,
+                            direction = "STRIPE_DEPOSIT",
+                            txHash = res.id,
+                            counterpartyAddress = "Stripe Live PaymentIntent",
+                            amountDisplay = "${String.format(Locale.US, "%.2f", res.amountCents / 100.0)} ${res.currency}",
+                            feeDisplay = if (res.livemode) "Live" else "Restricted",
+                            status = res.status.uppercase(Locale.US),
+                            networkId = "stripe_live"
+                        )
+                    )
+                }
+                autoSaveTransactionMemory("Stripe PaymentIntent ${res.id}")
+                res
+            }.onSuccess { res ->
+                _uiState.update {
+                    it.copy(
+                        stripeLoading = false,
+                        stripeMessage = "Stripe PaymentIntent ${res.id} created (${res.status} · ${res.amountCents / 100.0} ${res.currency})."
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(stripeLoading = false, stripeError = err.message ?: "Stripe deposit intent failed")
+                }
+            }
+        }
+    }
+
+    fun createStripePayout(
+        amountUsdText: String,
+        currency: String = "usd",
+        description: String = "CoreLens Bank Payout"
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(stripeLoading = true, stripeError = null, stripeMessage = null) }
+            runCatching {
+                val amount = FinancialUnitConverter.parseAmount(amountUsdText)
+                    ?: throw IllegalArgumentException("Enter a valid payout amount.")
+                val cents = amount.multiply(BigDecimal(100)).setScale(0, RoundingMode.HALF_UP).toLong()
+                val res = stripeClient.createPayout(cents, currency, description).getOrThrow()
+
+                val state = _uiState.value
+                val targetWallet = if (state.settings.useMainBalanceForAllTx) {
+                    state.mainBalanceWallet ?: state.activeWallet
+                } else {
+                    state.activeWallet
+                }
+                if (targetWallet != null) {
+                    repository.recordWalletTx(
+                        WalletTxRecordEntity(
+                            walletId = targetWallet.id,
+                            direction = "STRIPE_PAYOUT",
+                            txHash = res.id,
+                            counterpartyAddress = "Stripe Bank Payout",
+                            amountDisplay = "${String.format(Locale.US, "%.2f", res.amountCents / 100.0)} ${res.currency}",
+                            feeDisplay = if (res.livemode) "Live" else "Restricted",
+                            status = res.status.uppercase(Locale.US),
+                            networkId = "stripe_live"
+                        )
+                    )
+                }
+                autoSaveTransactionMemory("Stripe Payout ${res.id}")
+                res
+            }.onSuccess { res ->
+                _uiState.update {
+                    it.copy(
+                        stripeLoading = false,
+                        stripeMessage = "Stripe Payout ${res.id} submitted (${res.status} · ${res.amountCents / 100.0} ${res.currency})."
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(stripeLoading = false, stripeError = err.message ?: "Stripe payout failed")
+                }
+            }
+        }
+    }
+
+    fun fetchBridgeQuote(toChainId: Long, fromSymbol: String, toSymbol: String, amountText: String) {
+        val state = _uiState.value
+        val wallet = (if (state.settings.useMainBalanceForAllTx) state.mainBalanceWallet else null)
+            ?: state.activeWallet ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(defiLoading = true, defiError = null, defiStatus = null) }
+            runCatching {
+                val network = WalletNetwork.fromId(wallet.networkId)
+                val fromChainId = if (network.isEvm && network.evmChainId > 0L) network.evmChainId else 1L
+                val fromAddr = if (wallet.receiveAddress.startsWith("0x", true)) {
+                    wallet.receiveAddress
+                } else {
+                    "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"
+                }
+                val amount = FinancialUnitConverter.parseAmount(amountText)
+                    ?: throw IllegalArgumentException("Enter a valid bridge amount.")
+                bridgeClient.fetchLifiBridgeQuote(
+                    fromChainId = fromChainId,
+                    toChainId = toChainId,
+                    fromSymbol = fromSymbol,
+                    toSymbol = toSymbol,
+                    amountDecimal = amount,
+                    fromAddress = fromAddr
+                ).getOrThrow()
+            }.onSuccess { quote ->
+                _uiState.update {
+                    it.copy(
+                        defiLoading = false,
+                        bridgeQuote = quote,
+                        defiStatus = "LI.FI route via ${quote.toolName}: ~${quote.estimatedToAmountDisplay} ${quote.toSymbol} (${quote.executionDurationSec}s)."
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(defiLoading = false, defiError = err.message ?: "Bridge route quote failed")
+                }
+            }
+        }
+    }
+
+    fun refreshStakingAndFuturesTelemetry(instId: String = "BTC-USD-SWAP") {
+        viewModelScope.launch {
+            _uiState.update { it.copy(defiLoading = true, defiError = null, defiStatus = null) }
+            val lido = bridgeClient.fetchLidoStakingApr().getOrNull()
+            val sol = bridgeClient.fetchSolanaValidatorTelemetry().getOrNull()
+            val tickerRes = bridgeClient.fetchOkxFuturesTicker(instId)
+            val ticker = tickerRes.getOrNull()
+            _uiState.update {
+                it.copy(
+                    defiLoading = false,
+                    lidoStaking = lido ?: it.lidoStaking,
+                    solanaStaking = sol ?: it.solanaStaking,
+                    futuresTicker = ticker ?: it.futuresTicker,
+                    defiError = tickerRes.exceptionOrNull()?.message,
+                    defiStatus = if (ticker != null || lido != null || sol != null) {
+                        "Updated live staking APR & ${ticker?.instId ?: instId} perpetual futures telemetry."
+                    } else null
+                )
+            }
+        }
+    }
+
+    fun runStrategyPermutationsAndAi(
+        instId: String,
+        capitalUsdText: String,
+        riskTier: String
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(defiLoading = true, defiError = null, aiStrategyAdvice = null) }
+            runCatching {
+                val cleanInst = instId.trim().uppercase(Locale.US).ifBlank { "BTC-USD-SWAP" }
+                val capital = capitalUsdText.trim().toDoubleOrNull()?.coerceAtLeast(10.0) ?: 1000.0
+                val ticker = _uiState.value.futuresTicker?.takeIf { it.instId.equals(cleanInst, true) }
+                    ?: bridgeClient.fetchOkxFuturesTicker(cleanInst).getOrNull()
+                val markPrice = ticker?.lastPrice?.takeIf { it > 0.0 }
+                    ?: _uiState.value.btcPriceUsd.coerceAtLeast(1.0)
+                val changePct = ticker?.change24hPct ?: 0.0
+
+                val perms = StrategyPermutationEngine.evaluatePermutations(
+                    instId = cleanInst,
+                    markPriceUsd = markPrice,
+                    change24hPct = changePct,
+                    capitalUsd = capital,
+                    riskTier = riskTier
+                )
+
+                val prompt = buildString {
+                    append("Evaluate these deterministic quantitative strategy permutations for $cleanInst ")
+                    append("(mark=$${String.format(Locale.US, "%.2f", markPrice)}, 24h=${String.format(Locale.US, "%.2f%%", changePct)}, ")
+                    append("capital=$${String.format(Locale.US, "%.2f", capital)}, risk=$riskTier):\n")
+                    perms.forEach { p ->
+                        append("- ${p.strategyName} (${p.direction.label}): projAPY=${String.format(Locale.US, "%.2f%%", p.projectedAnnualYieldPct)}, ")
+                        append("maxDD=${String.format(Locale.US, "%.2f%%", p.maxEstimatedDrawdownPct)}, score=${String.format(Locale.US, "%.2f", p.score)}\n")
+                    }
+                    append("Provide a concise 3-bullet institutional allocation & risk-management note.")
+                }
+
+                val aiAdvice = aiService.analyzeOnce(prompt).getOrElse { err ->
+                    "Deterministic strategy matrix computed (${perms.size} permutations). Live Gemini AI insight unavailable: ${err.message}"
+                }
+
+                Triple(ticker, perms, aiAdvice)
+            }.onSuccess { (ticker, perms, aiAdvice) ->
+                _uiState.update {
+                    it.copy(
+                        defiLoading = false,
+                        futuresTicker = ticker ?: it.futuresTicker,
+                        strategyPermutations = perms,
+                        aiStrategyAdvice = aiAdvice,
+                        defiStatus = "Evaluated ${perms.size} strategy permutations for ${ticker?.instId ?: instId}."
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(defiLoading = false, defiError = err.message ?: "Strategy permutation failed")
+                }
+            }
+        }
+    }
+
+    fun saveStrategyAsAlgoFlow(strategy: StrategyPermutationResult) {
+        viewModelScope.launch {
+            val flow = AlgoFlowEntity(
+                name = "${strategy.instId} · ${strategy.strategyName}",
+                description = "${strategy.direction.label}: Entry $${String.format(Locale.US, "%.2f", strategy.entryPrice)} · TP $${String.format(Locale.US, "%.2f", strategy.takeProfitPrice)} · SL $${String.format(Locale.US, "%.2f", strategy.stopLossPrice)}",
+                category = "ORACLE",
+                stepsCsv = strategy.stepsCsv,
+                mathFormula = strategy.mathFormula,
+                triggerMode = "MANUAL",
+                isEnabled = true
+            )
+            repository.saveAlgoFlow(flow)
+            autoSaveTransactionMemory("Saved AlgoFlow ${strategy.strategyName}")
+            _uiState.update {
+                it.copy(defiStatus = "Saved '${flow.name}' to AlgoFlows execution engine.")
+            }
+        }
+    }
+
+    fun addCustomConnector(
+        name: String,
+        connectorType: String,
+        endpointOrAddress: String,
+        authHeaderName: String,
+        authHeaderValue: String,
+        chainOrNetwork: String
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                val cleanName = name.trim()
+                val cleanEndpoint = endpointOrAddress.trim()
+                require(cleanName.isNotBlank()) { "Enter a connector label." }
+                require(cleanEndpoint.isNotBlank()) { "Enter a URL, webhook, server host, or wallet address." }
+                val entity = CustomConnectorEntity(
+                    name = cleanName,
+                    connectorType = connectorType.trim().ifBlank { "WALLET" },
+                    endpointOrAddress = cleanEndpoint,
+                    authHeaderName = authHeaderName.trim(),
+                    authHeaderValue = authHeaderValue.trim(),
+                    chainOrNetwork = chainOrNetwork.trim().ifBlank { "Multi-Chain" },
+                    statusLabel = "Linked"
+                )
+                repository.saveCustomConnector(entity)
+                autoSaveTransactionMemory("Added custom connector $cleanName")
+                cleanName
+            }.onSuccess { cleanName ->
+                _uiState.update {
+                    it.copy(lastStatusMessage = "Saved 3rd-party connector '$cleanName' to vault & sync queue.")
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(lastErrorMessage = err.message ?: "Unable to save connector")
+                }
+            }
+        }
+    }
+
+    fun deleteCustomConnector(id: Long) {
+        viewModelScope.launch {
+            repository.deleteCustomConnector(id)
+            _uiState.update { it.copy(lastStatusMessage = "Removed custom connector.") }
+        }
+    }
+
     // --- Bitcoin Core Node Wallet RPC Bridge ---
 
     fun updateSelectedNodeWallet(name: String) {
@@ -1697,7 +2161,11 @@ class WalletViewModel(
             authMode = RpcCredentialMode.fromId(settings.rpcAuthMode),
             selectedUserId = settings.selectedRpcUserId,
             autopilotOverride = settings.autopilotOverrideEnabled,
-            superuserBypass = settings.superuserBypassEnabled
+            superuserBypass = settings.superuserBypassEnabled,
+            localhost8332OverrideEnabled = settings.localhost8332OverrideEnabled,
+            localhost8332OverrideTargetUrl = settings.localhost8332OverrideTargetUrl,
+            localhost8332AutoFallbackHostBridge = settings.localhost8332AutoFallbackHostBridge,
+            localhost8332ForceSuperuserHeaders = settings.localhost8332ForceSuperuserHeaders
         )
     }
 

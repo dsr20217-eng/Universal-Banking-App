@@ -11,7 +11,10 @@
     "activeUserId": "autopilot_node",
     "authMode": "AUTOPILOT",
     "autopilotOverride": true,
-    "superuserBypass": false
+    "superuserBypass": false,
+    "localhost8332OverrideEnabled": true,
+    "localhost8332AutoFallbackHostBridge": true,
+    "localhost8332ForceSuperuserHeaders": true
   },
   "rpcUsers": [
     {

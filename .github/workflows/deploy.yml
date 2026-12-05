@@ -82,7 +82,15 @@ jobs:
         with:
           gradle-version: 9.3.1
 
-      - name: Configure .env from GitHub Secrets (17 bindings)
+      - name: Restore Firebase config from secret if provided
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+          fi
+
+      - name: Configure .env from GitHub Secrets (19 bindings)
         env:
           PUBLIC_ORIGIN: ${{ secrets.PUBLIC_ORIGIN }}
           MAGIC_API_KEY: ${{ secrets.MAGIC_API_KEY }}
@@ -98,6 +106,8 @@ jobs:
           PLAID_SECRET: ${{ secrets.PLAID_SECRET }}
           PLAID_ACCESS_TOKEN: ${{ secrets.PLAID_ACCESS_TOKEN }}
           ZEROX_API_KEY: ${{ secrets.ZEROX_API_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
           API_SECRET: ${{ secrets.API_SECRET }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
@@ -108,7 +118,8 @@ jobs:
               "PUBLIC_ORIGIN", "MAGIC_API_KEY", "MAGIC_PUBLISHABLE_KEY", "MAGIC_SECRET_KEY",
               "COINGECKO_API_KEY", "RPC_ENDPOINT_API_KEY", "RPC_USERNAME", "RPC_PASSWORD",
               "RPC_SUPERUSER", "RPC_SUPERUSER_PASSWORD", "PLAID_CLIENT_ID", "PLAID_SECRET",
-              "PLAID_ACCESS_TOKEN", "ZEROX_API_KEY", "API_SECRET", "GITHUB_TOKEN", "DEPLOY_TOKEN",
+              "PLAID_ACCESS_TOKEN", "ZEROX_API_KEY", "STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY",
+              "API_SECRET", "GITHUB_TOKEN", "DEPLOY_TOKEN",
           ]
           lines = open(".env.example", "r", encoding="utf-8").read().splitlines()
           out = []

@@ -34,12 +34,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,12 @@ import androidx.compose.ui.unit.dp
 import com.example.core.CryptoKernelCheckResult
 import com.example.core.DeviceSystemTelemetry
 import com.example.data.local.AutoSavedSettings
+import com.example.data.local.CoreLensPreferences
+import com.example.data.rpc.FtpAndSshClient
+import com.example.data.rpc.FtpSyncResult
+import com.example.data.rpc.SshKeyAlgorithm
+import com.example.data.rpc.SshKeyGenerator
+import com.example.data.rpc.SshKeypairResult
 import com.example.ui.components.CopyableMonoBlock
 import com.example.ui.components.KeyValueRow
 import com.example.ui.components.SectionHeader
@@ -57,6 +65,9 @@ import com.example.ui.components.TelemetryMetricCard
 import com.example.ui.theme.CoreLensTheme
 import com.example.utils.BiometricCapability
 import com.example.utils.BiometricHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,11 +81,30 @@ fun SystemHardwareScreen(
 ) {
     val context = LocalContext.current
     val ext = CoreLensTheme.extendedColors
+    val scope = rememberCoroutineScope()
+    val prefs = remember(context) { CoreLensPreferences(context.applicationContext) }
+    val ftpClient = remember { FtpAndSshClient() }
 
     var snapshot by remember { mutableStateOf(DeviceSystemTelemetry.collect(context)) }
+    var interfaces by remember { mutableStateOf(DeviceSystemTelemetry.collectNetworkInterfaces()) }
+    val protocols = remember { DeviceSystemTelemetry.collectProtocolSupportMatrix() }
     var biometricCapability by remember { mutableStateOf(BiometricHelper.checkCapability(context)) }
     var kernelCheck by remember { mutableStateOf<CryptoKernelCheckResult?>(null) }
     var showJsonReport by remember { mutableStateOf(false) }
+    var autoDebugText by remember { mutableStateOf<String?>(null) }
+
+    var ftpHostInput by remember(settings.ftpHost) { mutableStateOf(settings.ftpHost) }
+    var ftpPortInput by remember(settings.ftpPort) { mutableStateOf(settings.ftpPort.toString()) }
+    var ftpUserInput by remember(settings.ftpUsername) { mutableStateOf(settings.ftpUsername) }
+    var ftpPassInput by remember { mutableStateOf("") }
+    var ftpRemotePathInput by remember(settings.ftpRemoteDir) { mutableStateOf(settings.ftpRemoteDir) }
+    var ftpBusy by remember { mutableStateOf(false) }
+    var ftpResult by remember { mutableStateOf<FtpSyncResult?>(null) }
+    var ftpError by remember { mutableStateOf<String?>(null) }
+
+    var sshCommentInput by remember { mutableStateOf("corelens@device") }
+    var sshKeypair by remember { mutableStateOf<SshKeypairResult?>(null) }
+    var sshBusy by remember { mutableStateOf(false) }
 
     val navRoutes = remember {
         listOf(
@@ -347,7 +377,7 @@ fun SystemHardwareScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         SectionHeader(
-                            title = "Storage Drives & Sandbox Paths",
+                            title = "Storage Drives & App Internal Paths",
                             subtitle = "Mounted StatFs volumes, Room SQLite & DataStore directory paths",
                             icon = Icons.Outlined.FolderOpen
                         )
@@ -420,6 +450,288 @@ fun SystemHardwareScreen(
                         KeyValueRow("Biometric Launch Gate", settings.requireBiometricOnLaunch.toString(), monoValue = true)
                         KeyValueRow("Preferred Fiat", settings.preferredFiatCurrency, monoValue = true)
                         KeyValueRow("Dispatch Domain", settings.customDomain, monoValue = true)
+                    }
+                }
+            }
+
+            // Network Interfaces (IPv4 / IPv6 / MAC), Protocol Matrix & Auto-Debug
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SectionHeader(
+                            title = "IPv4 / IPv6 / MAC Interfaces & Auto-Debug",
+                            subtitle = "Live NetworkInterface socket addresses, transport stack & system diagnostics",
+                            icon = Icons.Outlined.NetworkCheck
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { interfaces = DeviceSystemTelemetry.collectNetworkInterfaces() },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Refresh Interfaces")
+                            }
+                            Button(
+                                onClick = {
+                                    autoDebugText = DeviceSystemTelemetry.collectAutoDebugReport(context, activeEnvironmentId)
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("run_auto_debug_button")
+                            ) {
+                                Text("Run Auto-Debug")
+                            }
+                        }
+                        interfaces.take(5).forEach { nif ->
+                            KeyValueRow(
+                                "${nif.interfaceName} (${if (nif.isUp) "UP" else "DOWN"})",
+                                "v4=${nif.ipv4Addresses.joinToString(",").ifBlank { "-" }} | v6=${nif.ipv6Addresses.take(1).joinToString(",").ifBlank { "-" }} | MAC=${nif.macOrPrivacyNote}",
+                                monoValue = true
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text("Protocol Matrix", style = MaterialTheme.typography.titleSmall)
+                        protocols.forEach { p ->
+                            KeyValueRow("${p.protocol} (${p.status})", p.note)
+                        }
+                        autoDebugText?.let { dbg ->
+                            CopyableMonoBlock(
+                                label = "Auto-Debug Output",
+                                value = dbg,
+                                testTag = "system_auto_debug_output",
+                                maxLines = 10
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Autopiloted FTP Push / Pull & Memory Auto-Save Card
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SectionHeader(
+                            title = "Autopiloted FTP Push / Pull & Auto-Save Memory",
+                            subtitle = "RFC-959 TCP PASV state sync and DataStore transaction snapshot retention",
+                            icon = Icons.Outlined.Storage
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Auto-Save Memory Snapshots", style = MaterialTheme.typography.titleSmall)
+                            Switch(
+                                checked = settings.autoSaveMemoryEnabled,
+                                onCheckedChange = { enabled ->
+                                    scope.launch { prefs.setAutoSaveMemoryEnabled(enabled) }
+                                }
+                            )
+                        }
+                        if (settings.lastAutoSavedSnapshotJson.isNotBlank()) {
+                            CopyableMonoBlock(
+                                label = "Last Auto-Saved Memory Snapshot",
+                                value = settings.lastAutoSavedSnapshotJson,
+                                testTag = "last_autosaved_memory_block",
+                                maxLines = 4
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = ftpHostInput,
+                                onValueChange = { ftpHostInput = it },
+                                label = { Text("FTP Host / IP") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1.4f)
+                            )
+                            OutlinedTextField(
+                                value = ftpPortInput,
+                                onValueChange = { ftpPortInput = it },
+                                label = { Text("Port") },
+                                singleLine = true,
+                                modifier = Modifier.weight(0.6f)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = ftpUserInput,
+                                onValueChange = { ftpUserInput = it },
+                                label = { Text("FTP User") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = ftpPassInput,
+                                onValueChange = { ftpPassInput = it },
+                                label = { Text("Password") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = ftpRemotePathInput,
+                            onValueChange = { ftpRemotePathInput = it },
+                            label = { Text("Remote Path") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    ftpBusy = true
+                                    ftpError = null
+                                    val portNum = ftpPortInput.trim().toIntOrNull() ?: 21
+                                    val payload = settings.lastAutoSavedSnapshotJson.ifBlank {
+                                        DeviceSystemTelemetry.toDiagnosticJson(snapshot, activeEnvironmentId)
+                                    }
+                                    scope.launch {
+                                        prefs.saveFtpSettings(ftpHostInput.trim(), portNum, ftpUserInput.trim(), ftpRemotePathInput.trim())
+                                        ftpClient.ftpListAndPullOrPush(
+                                            host = ftpHostInput,
+                                            port = portNum,
+                                            username = ftpUserInput,
+                                            password = ftpPassInput,
+                                            remotePath = ftpRemotePathInput,
+                                            uploadPayload = payload
+                                        ).onSuccess { res ->
+                                            ftpBusy = false
+                                            ftpResult = res
+                                        }.onFailure { err ->
+                                            ftpBusy = false
+                                            ftpError = err.message ?: "FTP push failed"
+                                        }
+                                    }
+                                },
+                                enabled = !ftpBusy && ftpHostInput.isNotBlank(),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Autopilot FTP Push")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    ftpBusy = true
+                                    ftpError = null
+                                    val portNum = ftpPortInput.trim().toIntOrNull() ?: 21
+                                    scope.launch {
+                                        prefs.saveFtpSettings(ftpHostInput.trim(), portNum, ftpUserInput.trim(), ftpRemotePathInput.trim())
+                                        ftpClient.ftpListAndPullOrPush(
+                                            host = ftpHostInput,
+                                            port = portNum,
+                                            username = ftpUserInput,
+                                            password = ftpPassInput,
+                                            remotePath = ftpRemotePathInput,
+                                            uploadPayload = null
+                                        ).onSuccess { res ->
+                                            ftpBusy = false
+                                            ftpResult = res
+                                        }.onFailure { err ->
+                                            ftpBusy = false
+                                            ftpError = err.message ?: "FTP pull failed"
+                                        }
+                                    }
+                                },
+                                enabled = !ftpBusy && ftpHostInput.isNotBlank(),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Autopilot FTP Pull")
+                            }
+                        }
+                        ftpError?.let { err ->
+                            Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                        ftpResult?.let { res ->
+                            CopyableMonoBlock(
+                                label = "${res.action} (${res.listingCount} files listed)",
+                                value = "${res.serverGreeting}\n${res.payloadPreview}",
+                                testTag = "ftp_sync_result",
+                                maxLines = 6
+                            )
+                        }
+                    }
+                }
+            }
+
+            // SSH Deploy Keypair Generator Card
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SectionHeader(
+                            title = "SSH Repo & Codespace Deploy Keypair Generator",
+                            subtitle = "Generate OpenSSH RSA-4096 or ECDSA P-256 keys on-device for GitHub & CI/CD",
+                            icon = Icons.Outlined.Lock
+                        )
+                        OutlinedTextField(
+                            value = sshCommentInput,
+                            onValueChange = { sshCommentInput = it },
+                            label = { Text("SSH Key Comment") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    sshBusy = true
+                                    scope.launch {
+                                        val generated = withContext(Dispatchers.Default) {
+                                            SshKeyGenerator.generateKeyPair(SshKeyAlgorithm.EC_P256, sshCommentInput)
+                                        }
+                                        sshKeypair = generated
+                                        sshBusy = false
+                                    }
+                                },
+                                enabled = !sshBusy,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("gen_ssh_ec_button")
+                            ) {
+                                Text("Generate EC P-256")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    sshBusy = true
+                                    scope.launch {
+                                        val generated = withContext(Dispatchers.Default) {
+                                            SshKeyGenerator.generateKeyPair(SshKeyAlgorithm.RSA_4096, sshCommentInput)
+                                        }
+                                        sshKeypair = generated
+                                        sshBusy = false
+                                    }
+                                },
+                                enabled = !sshBusy,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("gen_ssh_rsa_button")
+                            ) {
+                                Text("Generate RSA-4096")
+                            }
+                        }
+                        sshKeypair?.let { kp ->
+                            KeyValueRow("SHA-256 Fingerprint", kp.sha256Fingerprint, monoValue = true)
+                            CopyableMonoBlock(
+                                label = "OpenSSH Public Key (${kp.algorithm})",
+                                value = kp.publicKeyOpenSsh,
+                                testTag = "ssh_public_key_block",
+                                maxLines = 4
+                            )
+                            CopyableMonoBlock(
+                                label = "PKCS#8 Private Key PEM (Keep Confidential)",
+                                value = kp.privateKeyPemPkcs8,
+                                testTag = "ssh_private_key_block",
+                                maxLines = 6
+                            )
+                        }
                     }
                 }
             }

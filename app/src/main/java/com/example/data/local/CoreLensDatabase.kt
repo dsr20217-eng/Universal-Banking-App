@@ -18,9 +18,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AlgoFlowEntity::class,
         AlgoFlowRunEntity::class,
         WalletAccountEntity::class,
-        WalletTxRecordEntity::class
+        WalletTxRecordEntity::class,
+        CustomConnectorEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class CoreLensDatabase : RoomDatabase() {
@@ -34,6 +35,7 @@ abstract class CoreLensDatabase : RoomDatabase() {
     abstract fun algoFlowRunDao(): AlgoFlowRunDao
     abstract fun walletAccountDao(): WalletAccountDao
     abstract fun walletTxRecordDao(): WalletTxRecordDao
+    abstract fun customConnectorDao(): CustomConnectorDao
 
     companion object {
         @Volatile
@@ -164,6 +166,27 @@ abstract class CoreLensDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `custom_connectors` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `connectorType` TEXT NOT NULL,
+                        `endpointOrAddress` TEXT NOT NULL,
+                        `authHeaderName` TEXT NOT NULL,
+                        `authHeaderValue` TEXT NOT NULL,
+                        `chainOrNetwork` TEXT NOT NULL,
+                        `statusLabel` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): CoreLensDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -171,7 +194,7 @@ abstract class CoreLensDatabase : RoomDatabase() {
                     CoreLensDatabase::class.java,
                     "corelens_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

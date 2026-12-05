@@ -21,7 +21,11 @@ data class RpcConnectionConfig(
     val selectedUserId: String = "autopilot_node",
     val autopilotOverride: Boolean = true,
     val superuserBypass: Boolean = false,
-    val rpcUsers: List<RpcUserCredentialSpec> = AutopilotConfigManager.DEFAULT_RPC_USERS
+    val rpcUsers: List<RpcUserCredentialSpec> = AutopilotConfigManager.DEFAULT_RPC_USERS,
+    val localhost8332OverrideEnabled: Boolean = true,
+    val localhost8332OverrideTargetUrl: String = "",
+    val localhost8332AutoFallbackHostBridge: Boolean = true,
+    val localhost8332ForceSuperuserHeaders: Boolean = true
 ) {
     fun activeUserSpec(): RpcUserCredentialSpec? =
         rpcUsers.firstOrNull { it.id == selectedUserId }
@@ -40,6 +44,18 @@ data class RpcConnectionConfig(
             base
         }
     }
+
+    fun resolvedEndpointCandidates(requireSecrets: Boolean = false): List<String> =
+        EndpointConfiguration.resolveLoopback8332OverrideCandidates(
+            primaryUrl = fullEndpointUrl(requireSecrets = requireSecrets),
+            overrideEnabled = localhost8332OverrideEnabled,
+            overrideTargetUrl = localhost8332OverrideTargetUrl,
+            autoFallbackHostBridge = localhost8332AutoFallbackHostBridge
+        )
+
+    fun primaryEffectiveEndpointUrl(requireSecrets: Boolean = false): String =
+        resolvedEndpointCandidates(requireSecrets = requireSecrets).firstOrNull()
+            ?: fullEndpointUrl(requireSecrets = requireSecrets)
 }
 
 data class NodeOverview(

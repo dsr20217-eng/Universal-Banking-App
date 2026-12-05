@@ -261,6 +261,80 @@ object LiveIntegrationsBootstrap {
             protocolType = "REST_GET",
             endpointUrl = "https://rdap.org/domain/bitcoin.org",
             probeMethod = "GET /"
+        ),
+        LiveServiceLink(
+            id = "stripe_live_balance",
+            name = "Stripe Live Settlement API",
+            category = "Payment Rail (Stripe Live)",
+            chainName = "Stripe Live",
+            ticker = "USD",
+            protocolType = "REST_GET",
+            endpointUrl = "https://api.stripe.com/v1/balance",
+            probeMethod = "GET /",
+            authHeaderName = "Authorization",
+            authHeaderValue = "Bearer {{STRIPE_SECRET_KEY}}",
+            requiresSecretsToProbe = true
+        ),
+        LiveServiceLink(
+            id = "lifi_bridge_chains",
+            name = "LI.FI Cross-Chain Bridge Router",
+            category = "Service Provider (Bridge)",
+            chainName = "Multi-Chain Bridge",
+            ticker = "BRIDGE",
+            protocolType = "REST_GET",
+            endpointUrl = "https://li.quest/v1/chains",
+            probeMethod = "GET /"
+        ),
+        LiveServiceLink(
+            id = "lido_staking_apr",
+            name = "Lido Ethereum Staking Oracle",
+            category = "Service Provider (Staking)",
+            chainName = "Ethereum Staking",
+            ticker = "stETH",
+            protocolType = "REST_GET",
+            endpointUrl = "https://eth-api.lido.fi/v1/protocol/steth/apr/sma",
+            probeMethod = "GET /"
+        ),
+        LiveServiceLink(
+            id = "okx_futures_ticker",
+            name = "OKX Perpetual Futures Feed",
+            category = "Service Provider (Futures)",
+            chainName = "Perpetuals",
+            ticker = "PERP",
+            protocolType = "REST_GET",
+            endpointUrl = "https://www.okx.com/api/v5/market/ticker?instId=BTC-USD-SWAP",
+            probeMethod = "GET /"
+        ),
+        LiveServiceLink(
+            id = "cloudflare_doh",
+            name = "Cloudflare DoH Authority Probe",
+            category = "Internet Infrastructure",
+            chainName = "Cloudflare DNS",
+            ticker = "DNS",
+            protocolType = "REST_GET",
+            endpointUrl = "https://cloudflare-dns.com/dns-query?name=icann.org&type=A",
+            probeMethod = "GET /",
+            customHeadersText = "Accept: application/dns-json"
+        ),
+        LiveServiceLink(
+            id = "treasury_fiscal_data",
+            name = "US Treasury Fiscal Data Feed",
+            category = "Public Authority Data",
+            chainName = "Public Fiscal API",
+            ticker = "TREAS",
+            protocolType = "REST_GET",
+            endpointUrl = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?page[size]=1",
+            probeMethod = "GET /"
+        ),
+        LiveServiceLink(
+            id = "icann_authority",
+            name = "ICANN Root Authority Portal",
+            category = "Internet Infrastructure",
+            chainName = "ICANN",
+            ticker = "ROOT",
+            protocolType = "REST_GET",
+            endpointUrl = "https://www.icann.org",
+            probeMethod = "GET /"
         )
     )
 
@@ -438,7 +512,9 @@ object LiveIntegrationsBootstrap {
             SecretBindingStatus("PUBLIC_ORIGIN", "BuildConfig.PUBLIC_ORIGIN", "Webhooks & Proxy", "{{PUBLIC_ORIGIN}}/webhooks/*", secrets.publicOrigin != null),
             SecretBindingStatus("API_SECRET", "BuildConfig.API_SECRET", "Deploy & Superuser Bypass", "Authorization: Bearer {{API_SECRET}}", secrets.apiSecret != null),
             SecretBindingStatus("GITHUB_TOKEN", "BuildConfig.GITHUB_TOKEN", "GitHub Actions CI/CD", "Workflow Dispatch & Artifact Sync", secrets.githubToken != null),
-            SecretBindingStatus("DEPLOY_TOKEN", "BuildConfig.DEPLOY_TOKEN", "Deploy Automation", "Protected Deploy Bearer Auth", secrets.deployToken != null)
+            SecretBindingStatus("DEPLOY_TOKEN", "BuildConfig.DEPLOY_TOKEN", "Deploy Automation", "Protected Deploy Bearer Auth", secrets.deployToken != null),
+            SecretBindingStatus("STRIPE_SECRET_KEY", "BuildConfig.STRIPE_SECRET_KEY", "Stripe Live Payment Rail", "Authorization: Bearer {{STRIPE_SECRET_KEY}}", secrets.stripeSecretKey != null),
+            SecretBindingStatus("STRIPE_PUBLISHABLE_KEY", "BuildConfig.STRIPE_PUBLISHABLE_KEY", "Stripe Publishable Client", "Stripe Client Tokenization", secrets.stripePublishableKey != null)
         )
     }
 

@@ -96,7 +96,7 @@ fun EnvironmentsScreen(
             item {
                 SectionHeader(
                     title = "Firebase Cloud & Gemini AI Logic",
-                    subtitle = "Firestore Enterprise · Google Sign-In · App Check · 17 Secret Bindings",
+                    subtitle = "Firestore Enterprise · Google Sign-In · App Check · 19 Secret Bindings",
                     icon = Icons.Outlined.CloudSync
                 )
             }
@@ -125,7 +125,7 @@ fun EnvironmentsScreen(
                         KeyValueRow("Firebase Project", "gen-lang-client-0933433759", monoValue = true)
                         KeyValueRow("Package ID", context.packageName, monoValue = true)
                         KeyValueRow("Firestore DB", firestoreDatabaseId.take(28) + "…", monoValue = true)
-                        KeyValueRow("AI Logic Model", "gemini-3.8-flash", monoValue = true)
+                        KeyValueRow("AI Logic Model", "gemini-4-hydrogen", monoValue = true)
                         KeyValueRow(
                             "Secret Bindings",
                             "${secretBindings.count { it.isConfigured }}/${secretBindings.size} active (${secretBindings.size} total)"
